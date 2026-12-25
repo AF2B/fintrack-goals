@@ -42,6 +42,8 @@ type line struct {
 	number  int
 	columns map[string]int
 	cells   []string
+	// from1904 tells that the file counts the days from 1904, not from 1900.
+	from1904 bool
 }
 
 // Read returns the content of a file. Either sheet may be absent.
@@ -105,11 +107,18 @@ func readSheet[T any](
 	if err != nil {
 		return nil, err
 	}
+	properties, err := file.GetWorkbookProps()
+	if err != nil {
+		return nil, fmt.Errorf("read workbook properties: %w", err)
+	}
+	from1904 := properties.Date1904 != nil && *properties.Date1904
 
 	items := make([]T, 0, len(rows))
 	var problems []error // nil on purpose: almost always empty
 	for index, cells := range rows[1:] {
-		current := &line{sheet: name, number: index + firstLine + 1, columns: columns, cells: cells}
+		current := &line{
+			sheet: name, number: index + firstLine + 1, columns: columns, cells: cells, from1904: from1904,
+		}
 		if current.isBlank(required) {
 			continue
 		}
@@ -152,21 +161,24 @@ func (l *line) goal(today calendar.Date) (planning.Goal, error) {
 		Monthly: parseAmount(l.cell(headerMonthly)),
 	}
 	if text := l.cell(headerDeadline); text != "" {
-		deadline := parseMonth(text)
+		deadline := parseMonth(text, l.from1904)
 		input.Deadline = &deadline
 	}
-	normalized, err := input.Normalized()
-	if err != nil {
-		fields := planning.InvalidFields(err)
-		problems := make([]error, len(fields))
-		for index, field := range fields {
-			problems[index] = l.problem(goalColumns[field])
-		}
-		return planning.Goal{}, errors.Join(problems...)
+	createdOn := today
+	if text := l.cell(headerCreated); text != "" {
+		createdOn = parseDate(text, l.from1904)
 	}
-	createdOn, err := calendar.ParseDate(l.cell(headerCreated))
-	if err != nil {
-		createdOn = today
+	normalized, err := input.Normalized()
+	fields := planning.InvalidFields(err)
+	problems := make([]error, 0, len(fields)+1)
+	for _, field := range fields {
+		problems = append(problems, l.problem(goalColumns[field]))
+	}
+	if createdOn.IsZero() {
+		problems = append(problems, l.problem(headerCreated))
+	}
+	if len(problems) > 0 {
+		return planning.Goal{}, errors.Join(problems...)
 	}
 	return planning.Goal{GoalInput: *normalized, CreatedOn: createdOn}, nil
 }
@@ -178,7 +190,7 @@ func (l *line) budget(categories []planning.Category) (planning.Budget, error) {
 	}
 	budget := planning.Budget{
 		Category: id,
-		Month:    parseMonth(l.cell(headerMonth)),
+		Month:    parseMonth(l.cell(headerMonth), l.from1904),
 		Limit:    parseAmount(l.cell(headerLimit)),
 	}
 	var problems []error // nil on purpose: almost always empty
@@ -232,21 +244,34 @@ func parseAmount(text string) money.Cents {
 
 // parseMonth accepts "2026-04" and the date Excel turns it into. It returns
 // zero, which nothing accepts, for anything else.
-func parseMonth(text string) calendar.Month {
+//
+// Parameters:
+//   - text: content of the cell
+//   - from1904: date system of the file, which only a date of Excel follows
+func parseMonth(text string, from1904 bool) calendar.Month {
 	if month, err := calendar.ParseMonth(text); err == nil {
 		return month
 	}
+	return parseDate(text, from1904).Month()
+}
+
+// parseDate accepts "2026-04-15" and a date of Excel. It returns zero, which
+// nothing accepts, for anything else. The parameters are those of [parseMonth].
+func parseDate(text string, from1904 bool) calendar.Date {
+	if date, err := calendar.ParseDate(text); err == nil {
+		return date
+	}
 	serial, err := strconv.ParseFloat(text, 64)
 	if err != nil {
-		return calendar.Month{}
+		return calendar.Date{}
 	}
-	instant, err := excelize.ExcelDateToTime(serial, false)
+	instant, err := excelize.ExcelDateToTime(serial, from1904)
 	if err != nil {
-		return calendar.Month{}
+		return calendar.Date{}
 	}
-	month, err := calendar.ParseMonth(calendar.MonthOf(instant).String())
+	date, err := calendar.ParseDate(calendar.DateOf(instant).String())
 	if err != nil {
-		return calendar.Month{}
+		return calendar.Date{}
 	}
-	return month
+	return date
 }

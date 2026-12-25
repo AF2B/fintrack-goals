@@ -3,6 +3,7 @@ package sheet_test
 import (
 	"bytes"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"github.com/xuri/excelize/v2"
@@ -59,13 +60,37 @@ func TestReadAcceptsFilesTypedByHand(t *testing.T) {
 	require.Empty(t, content.Budgets)
 }
 
+// Excel keeps a date as a number of days, which old versions for Mac count from
+// 1904.
+func TestReadAcceptsTheDatesOfExcel(t *testing.T) {
+	for _, from1904 := range []bool{false, true} {
+		file := excelize.NewFile()
+		require.NoError(t, file.SetWorkbookProps(&excelize.WorkbookPropsOptions{Date1904: &from1904}))
+		require.NoError(t, file.SetSheetName("Sheet1", "Metas"))
+		require.NoError(t, file.SetSheetRow("Metas", "A1", &[]any{"Nome", "Tipo", "Valor Alvo", "Prazo", "Criada em"}))
+		require.NoError(t, file.SetSheetRow("Metas", "A2", &[]any{
+			"Viagem", "Compra", 10,
+			time.Date(2027, time.March, 1, 0, 0, 0, 0, time.UTC),
+			time.Date(2025, time.December, 31, 0, 0, 0, 0, time.UTC),
+		}))
+		written, err := file.WriteToBuffer()
+		require.NoError(t, err)
+
+		content, err := sheet.Read(written, categories, today(t))
+
+		require.NoError(t, err)
+		require.Equal(t, "2027-03", content.Goals[0].Deadline.String())
+		require.Equal(t, "2025-12-31", content.Goals[0].CreatedOn.String())
+	}
+}
+
 func TestReadReportsEveryProblem(t *testing.T) {
 	goals := newFile(t, "Metas",
-		[]any{"Nome", "Tipo", "Valor Alvo", "Prazo"},
-		[]any{"", "x", "y", "z"},
+		[]any{"Nome", "Tipo", "Valor Alvo", "Prazo", "Criada em"},
+		[]any{"", "x", "y", "z", "w"},
 	)
 	_, err := sheet.Read(goals, categories, today(t))
-	for _, column := range []string{"Nome", "Tipo", "Valor Alvo", "Prazo"} {
+	for _, column := range []string{"Nome", "Tipo", "Valor Alvo", "Prazo", "Criada em"} {
 		require.ErrorContains(t, err, "Metas line 2: "+column)
 	}
 
