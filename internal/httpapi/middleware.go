@@ -25,8 +25,21 @@ const (
 func (a *api) withMiddlewares(routes http.Handler) http.Handler {
 	handler := a.recoverPanics(routes)
 	handler = a.observe(handler)
-	handler = http.MaxBytesHandler(handler, maxBodyBytes)
+	handler = limitBody(handler)
 	return a.identify(handler)
+}
+
+// limitBody accepts a large body only where a person sends files.
+func limitBody(next http.Handler) http.Handler {
+	common := http.MaxBytesHandler(next, maxBodyBytes)
+	files := http.MaxBytesHandler(next, maxFileBytes)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == filesPath {
+			files.ServeHTTP(w, r)
+			return
+		}
+		common.ServeHTTP(w, r)
+	})
 }
 
 // identify gives every request an ID, kept when the caller sends a valid one.
@@ -38,7 +51,7 @@ func (a *api) identify(next http.Handler) http.Handler {
 		}
 		if err != nil {
 			a.logger.WithError(err).Error("request ID not generated")
-			a.writeProblem(w, r, internalError)
+			a.writeProblem(w, r, internalError, detail{})
 			return
 		}
 
@@ -91,7 +104,7 @@ func (a *api) answerPanic(w http.ResponseWriter, r *http.Request) {
 		WithError(fmt.Errorf("panic: %v", cause)).
 		WithField("stack", string(debug.Stack())).
 		Error("request panicked")
-	a.writeProblem(w, r, internalError)
+	a.writeProblem(w, r, internalError, detail{})
 }
 
 // statusRecorder remembers the status sent to the client.
