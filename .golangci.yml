@@ -1,0 +1,72 @@
+# Global fallback for golangci-lint v2; a project's own config takes precedence.
+# Enforces the Go rules of ~/.claude/CLAUDE.md.
+version: "2"
+linters:
+  default: standard
+  enable:
+    # Correctness
+    - bodyclose
+    - containedctx
+    - contextcheck
+    - durationcheck
+    - errorlint
+    - exhaustive
+    - fatcontext
+    - forcetypeassert
+    - gosec
+    - nilerr
+    - noctx
+    - recvcheck
+    - rowserrcheck
+    - sqlclosecheck
+    # Readability and organization
+    - funcorder
+    - gochecknoinits
+    - gocognit
+    - goconst
+    - gocritic
+    - mnd
+    - modernize
+    - nestif
+    - revive
+    - sloglint
+    - unconvert
+    - unparam
+    - usestdlibvars
+    # Allocation
+    - makezero
+    - perfsprint
+    - prealloc
+  settings:
+    errcheck:
+      check-blank: true
+      check-type-assertions: true
+    exhaustive:
+      check:
+        - switch
+        - mapliteral
+        - typeswitch
+    gocognit:
+      min-complexity: 15
+    gocritic:
+      enabled-tags:
+        - diagnostic
+        - performance
+    nestif:
+      min-complexity: 3 # flags the third nested level
+    prealloc:
+      simple: false # also check loops that contain return, break or continue
+      range-loops: true
+      for-loops: true
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters:
+          - errcheck
+          - forcetypeassert
+          - goconst
+          - gosec
+          - mnd
+formatters:
+  enable:
+    - gofumpt
