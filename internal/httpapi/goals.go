@@ -18,7 +18,7 @@ const contributionParameter = "contribution"
 // GoalStore keeps the goals of every owner.
 type GoalStore interface {
 	Goals(ctx context.Context, owner planning.OwnerID) ([]planning.Goal, error)
-	CreateGoal(ctx context.Context, owner planning.OwnerID, input *planning.GoalInput, today calendar.Date) (planning.Goal, error)
+	CreateGoal(ctx context.Context, owner planning.OwnerID, requestID *uuid.UUID, input *planning.GoalInput, today calendar.Date) (planning.Goal, error)
 	UpdateGoal(ctx context.Context, owner planning.OwnerID, id uuid.UUID, edit *planning.GoalEdit, today calendar.Date) error
 	DeleteGoal(ctx context.Context, owner planning.OwnerID, id uuid.UUID) error
 	Contribute(ctx context.Context, owner planning.OwnerID, contribution planning.Contribution) error
@@ -49,11 +49,15 @@ func (a *api) handleGoals(w http.ResponseWriter, r *http.Request, owner planning
 }
 
 func (a *api) handleCreateGoal(w http.ResponseWriter, r *http.Request, owner planning.OwnerID) error {
+	key, err := requestKey(r)
+	if err != nil {
+		return err
+	}
 	input, err := readGoal(r)
 	if err != nil {
 		return err
 	}
-	created, err := a.store.CreateGoal(r.Context(), owner, input, a.today())
+	created, err := a.store.CreateGoal(r.Context(), owner, key, input, a.today())
 	if err != nil {
 		return err
 	}

@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -23,6 +24,10 @@ WHERE owner_id = $1
 ORDER BY created_on, id`
 
 	selectGoal = `SELECT ` + goalColumns + ` FROM goals WHERE owner_id = $1 AND id = $2`
+
+	selectRequested = `SELECT ` + goalColumns + ` FROM goals WHERE owner_id = $1 AND request_id = $2`
+
+	nameRequest = `UPDATE goals SET request_id = $3 WHERE owner_id = $1 AND id = $2`
 
 	insertGoal = `
 INSERT INTO goals (owner_id, created_on, name, kind, target_cents, saved_cents, monthly_cents, deadline)
@@ -59,10 +64,22 @@ func (s *Store) Goals(ctx context.Context, owner planning.OwnerID) ([]planning.G
 	return goals, nil
 }
 
-// CreateGoal records a goal, already normalized, that starts today.
+// CreateGoal records a goal that starts today, and returns it. A repeated request
+// returns what the first one recorded.
+//
+// Parameters:
+//   - ctx: bounds the write
+//   - owner: person the goal belongs to
+//   - requestID: names the request, or nil when the client cannot repeat it
+//   - input: content, already normalized
+//   - today: first day of the goal
+//
+// The error is [planning.ErrAlreadySent] when the first request had another
+// content, and matches [planning.ErrInvalid] when the plan is not possible.
 func (s *Store) CreateGoal(
 	ctx context.Context,
 	owner planning.OwnerID,
+	requestID *uuid.UUID,
 	input *planning.GoalInput,
 	today calendar.Date,
 ) (planning.Goal, error) {
@@ -71,7 +88,20 @@ func (s *Store) CreateGoal(
 	}
 	created := planning.Goal{GoalInput: *input, CreatedOn: today}
 	err := s.write(ctx, owner, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, insertGoal, goalArguments(input, uuid.UUID(owner), today.Time())...).Scan(&created.ID)
+		recorded, err := recordedBefore(ctx, tx, owner, requestID)
+		if err != nil {
+			return err
+		}
+		if recorded != nil {
+			created = *recorded
+			return recorded.CheckRepeated(input)
+		}
+		err = tx.QueryRow(ctx, insertGoal, goalArguments(input, uuid.UUID(owner), today.Time())...).Scan(&created.ID)
+		if err != nil || requestID == nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, nameRequest, uuid.UUID(owner), created.ID, *requestID)
+		return err
 	})
 	if err != nil {
 		return planning.Goal{}, fmt.Errorf("create goal: %w", err)
@@ -154,6 +184,31 @@ func (s *Store) Contribute(
 		return fmt.Errorf("contribute: %w", err)
 	}
 	return nil
+}
+
+// recordedBefore returns the goal that an earlier request with the same ID
+// recorded, or nil when this is the first.
+func recordedBefore(
+	ctx context.Context,
+	tx pgx.Tx,
+	owner planning.OwnerID,
+	requestID *uuid.UUID,
+) (*planning.Goal, error) {
+	if requestID == nil {
+		return nil, nil //nolint:nilnil // nothing was recorded, and nothing failed
+	}
+	rows, err := tx.Query(ctx, selectRequested, uuid.UUID(owner), *requestID)
+	if err != nil {
+		return nil, fmt.Errorf("query repeated request: %w", err)
+	}
+	goal, err := pgx.CollectExactlyOneRow(rows, scanGoal)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil //nolint:nilnil // nothing was recorded, and nothing failed
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read repeated request: %w", err)
+	}
+	return &goal, nil
 }
 
 // changeGoal reads a goal and changes it in the same transaction.

@@ -16,7 +16,7 @@ make run       # http://127.0.0.1:8082
 
 | Path | What it does |
 |---|---|
-| `/goals` | goals with progress, projection and totals; a `PUT` with `seen_saved_cents` never undoes a contribution made meanwhile |
+| `/goals` | goals with progress, projection and totals; a `POST` with an `Idempotency-Key` creates once, and a `PUT` with `seen_saved_cents` never undoes a contribution made meanwhile |
 | `/goals/{id}/contributions/{id}` | money put in a goal; the caller chooses the ID, so a repeated request counts once |
 | `/budgets/{month}` | limit and spending of every category |
 | `/goals/file` | goals and budgets as an Excel file |

@@ -149,6 +149,21 @@ func (e *GoalEdit) Check(current calendar.Month, previous *GoalInput) error {
 	return e.CheckPlan(current, previous)
 }
 
+// CheckRepeated accepts the content of a request that already recorded the goal.
+//
+// The error is [ErrAlreadySent] when the content is another one.
+func (g *Goal) CheckRepeated(input *GoalInput) error {
+	stored, sent := g.GoalInput, *input
+	// A pointer only compares addresses, so the deadlines compare by value.
+	hasSameDeadline := (stored.Deadline == nil) == (sent.Deadline == nil) &&
+		(stored.Deadline == nil || *stored.Deadline == *sent.Deadline)
+	stored.Deadline, sent.Deadline = nil, nil
+	if stored != sent || !hasSameDeadline {
+		return ErrAlreadySent
+	}
+	return nil
+}
+
 // Contribute returns how much of an amount the goal still takes.
 //
 // The error is [ErrGoalCompleted] when it takes nothing.

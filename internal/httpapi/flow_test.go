@@ -70,12 +70,21 @@ func (p person) another() person {
 // call sends a request and checks the status. A nil body sends none.
 func (p person) call(method, path string, body any, wantStatus int) []byte {
 	p.t.Helper()
+	return p.callOnce(method, path, "", body, wantStatus)
+}
+
+// callOnce is call with a key that names the request. An empty one sends none.
+func (p person) callOnce(method, path, key string, body any, wantStatus int) []byte {
+	p.t.Helper()
 	var content bytes.Buffer
 	if body != nil {
 		require.NoError(p.t, json.NewEncoder(&content).Encode(body))
 	}
 	request := httptest.NewRequestWithContext(p.t.Context(), method, path, &content)
 	request.Header.Set("X-Owner-ID", p.owner)
+	if key != "" {
+		request.Header.Set("Idempotency-Key", key)
+	}
 	recorder := httptest.NewRecorder()
 	p.handler.ServeHTTP(recorder, request)
 	require.Equal(p.t, wantStatus, recorder.Code, recorder.Body.String())
@@ -165,6 +174,27 @@ func TestNULCharacterIsAnInvalidValue(t *testing.T) {
 	refused := read[struct{ Fields []string }](t,
 		person.call(http.MethodPost, "/goals", goal, http.StatusUnprocessableEntity))
 	require.Equal(t, []string{"name"}, refused.Fields)
+}
+
+// A person sends again what got no answer, although it was recorded.
+func TestRepeatedRequestCreatesOneGoal(t *testing.T) {
+	person := newPerson(t)
+	key := uuid.NewString()
+	body := goalInput(1000, 0, "2026-12")
+
+	first := person.callOnce(http.MethodPost, "/goals", key, body, http.StatusCreated)
+	again := person.callOnce(http.MethodPost, "/goals", key, body, http.StatusCreated)
+	require.Equal(t, string(first), string(again))
+	require.Len(t, person.goals().Goals, 1)
+
+	refused := read[struct{ Code string }](t,
+		person.callOnce(http.MethodPost, "/goals", key, goalInput(2000, 0, "2026-12"), http.StatusConflict))
+	require.Equal(t, "already_sent", refused.Code)
+	person.callOnce(http.MethodPost, "/goals", key, goalInput(1000, 0, nil), http.StatusConflict)
+	person.callOnce(http.MethodPost, "/goals", uuid.NewString(), body, http.StatusCreated)
+	person.another().callOnce(http.MethodPost, "/goals", key, body, http.StatusCreated)
+	person.callOnce(http.MethodPost, "/goals", "x", body, http.StatusBadRequest)
+	require.Len(t, person.goals().Goals, 2)
 }
 
 func TestRepeatedContributionCountsOnce(t *testing.T) {
