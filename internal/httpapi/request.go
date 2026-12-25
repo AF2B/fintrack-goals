@@ -15,11 +15,15 @@ import (
 const (
 	ownerHeader = "X-Owner-ID"
 	idParameter = "id"
+	// requestKeyHeader names a request that creates something, so that sending it
+	// again after a lost answer creates nothing.
+	requestKeyHeader = "Idempotency-Key"
 )
 
 var (
 	errInvalidBody  = errors.New("invalid body")
 	errInvalidQuery = errors.New("invalid query")
+	errInvalidKey   = errors.New("invalid request key")
 )
 
 // ownedHandler answers a request made on behalf of an owner.
@@ -61,6 +65,19 @@ func pathID(r *http.Request) (uuid.UUID, error) {
 		return uuid.Nil, fmt.Errorf("%w: %w", planning.ErrNotFound, err)
 	}
 	return id, nil
+}
+
+// requestKey reads the key of the request, or nil when the client sent none.
+func requestKey(r *http.Request) (*uuid.UUID, error) {
+	text := r.Header.Get(requestKeyHeader)
+	if text == "" {
+		return nil, nil //nolint:nilnil // no key is a valid request
+	}
+	key, err := uuid.Parse(text)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errInvalidKey, err)
+	}
+	return &key, nil
 }
 
 // optionalQuery returns the zero value when the parameter is absent.
