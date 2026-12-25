@@ -49,11 +49,12 @@ func newPerson(t *testing.T) person {
 	require.NoError(t, err)
 	return person{
 		t: t,
-		handler: httpapi.New(httpapi.Dependencies{
+		handler: httpapi.New(&httpapi.Dependencies{
 			Logger:   logging.New(io.Discard, logrus.ErrorLevel),
 			Observer: &fakeObserver{},
 			Database: pool,
 			Store:    postgres.NewStore(pool),
+			Ledger:   fakeLedger{},
 			Today:    func() calendar.Date { return day },
 		}),
 		owner: uuid.NewString(),

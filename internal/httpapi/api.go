@@ -30,6 +30,7 @@ type RequestObserver interface {
 // Store keeps everything the API serves.
 type Store interface {
 	GoalStore
+	BudgetStore
 }
 
 // Dependencies holds what the API needs. Every field is required.
@@ -38,6 +39,7 @@ type Dependencies struct {
 	Observer RequestObserver
 	Database Pinger
 	Store    Store
+	Ledger   Ledger
 	// Today returns the current day where the owners live.
 	Today func() calendar.Date
 }
@@ -47,16 +49,18 @@ type api struct {
 	observer RequestObserver
 	database Pinger
 	store    Store
+	ledger   Ledger
 	today    func() calendar.Date
 }
 
 // New builds the handler of the public API, middlewares included.
-func New(dependencies Dependencies) http.Handler {
+func New(dependencies *Dependencies) http.Handler {
 	service := &api{
 		logger:   dependencies.Logger,
 		observer: dependencies.Observer,
 		database: dependencies.Database,
 		store:    dependencies.Store,
+		ledger:   dependencies.Ledger,
 		today:    dependencies.Today,
 	}
 	return service.withMiddlewares(service.routes())
@@ -67,6 +71,7 @@ func (a *api) routes() http.Handler {
 	mux.HandleFunc("GET /healthz", a.handleHealth)
 	mux.HandleFunc("GET /readyz", a.handleReadiness)
 	a.goalRoutes(mux)
+	a.budgetRoutes(mux)
 	return mux
 }
 

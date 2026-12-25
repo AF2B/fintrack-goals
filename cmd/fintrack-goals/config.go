@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"time"
 
 	"github.com/sirupsen/logrus"
@@ -15,6 +16,7 @@ const (
 	listenAddressKey = "listen_address"
 	adminAddressKey  = "admin_address"
 	databaseURLKey   = "database_url"
+	ledgerURLKey     = "ledger_url"
 	logLevelKey      = "log_level"
 	environmentKey   = "environment"
 	sentryDSNKey     = "sentry_dsn"
@@ -24,6 +26,7 @@ const (
 const (
 	defaultListenAddress = ":8082"
 	defaultAdminAddress  = "127.0.0.1:9092"
+	defaultLedgerURL     = "http://127.0.0.1:8081"
 	defaultLogLevel      = "info"
 	defaultEnvironment   = "development"
 	defaultTimeZone      = "America/Sao_Paulo"
@@ -33,6 +36,7 @@ const (
 var (
 	errInvalidAddress     = errors.New("invalid address")
 	errMissingDatabaseURL = errors.New("DATABASE_URL is not set")
+	errInvalidURL         = errors.New("invalid URL")
 	errInvalidLogLevel    = errors.New("invalid log level")
 	errInvalidTimeZone    = errors.New("invalid time zone")
 )
@@ -42,6 +46,7 @@ type config struct {
 	listenAddress string // host:port of the public API
 	adminAddress  string // host:port of metrics and profiles: never public
 	databaseURL   string // holds a password: never log it
+	ledgerURL     *url.URL
 	environment   string // where the service runs, such as "production"
 	sentryDSN     string // empty turns the error reporting off
 	logLevel      logrus.Level
@@ -62,10 +67,12 @@ func readConfig(path string) (*config, error) {
 
 	level, levelErr := parseLogLevel(settings.GetString(logLevelKey))
 	location, locationErr := parseTimeZone(settings.GetString(timeZoneKey))
+	ledgerURL, ledgerErr := parseURL(ledgerURLKey, settings.GetString(ledgerURLKey))
 	loaded := &config{
 		listenAddress: settings.GetString(listenAddressKey),
 		adminAddress:  settings.GetString(adminAddressKey),
 		databaseURL:   settings.GetString(databaseURLKey),
+		ledgerURL:     ledgerURL,
 		environment:   settings.GetString(environmentKey),
 		sentryDSN:     settings.GetString(sentryDSNKey),
 		logLevel:      level,
@@ -74,6 +81,7 @@ func readConfig(path string) (*config, error) {
 
 	err = errors.Join(
 		levelErr,
+		ledgerErr,
 		locationErr,
 		checkAddress(listenAddressKey, loaded.listenAddress),
 		checkAddress(adminAddressKey, loaded.adminAddress),
@@ -89,6 +97,7 @@ func readSettings(path string) (*viper.Viper, error) {
 	settings := viper.New()
 	settings.SetDefault(listenAddressKey, defaultListenAddress)
 	settings.SetDefault(adminAddressKey, defaultAdminAddress)
+	settings.SetDefault(ledgerURLKey, defaultLedgerURL)
 	settings.SetDefault(logLevelKey, defaultLogLevel)
 	settings.SetDefault(environmentKey, defaultEnvironment)
 	settings.SetDefault(timeZoneKey, defaultTimeZone)
@@ -118,6 +127,14 @@ func parseTimeZone(name string) (*time.Location, error) {
 		return nil, fmt.Errorf("%w: %w", errInvalidTimeZone, err)
 	}
 	return location, nil
+}
+
+func parseURL(key, address string) (*url.URL, error) {
+	parsed, err := url.Parse(address)
+	if err != nil || parsed.Host == "" {
+		return nil, fmt.Errorf("%w: %s", errInvalidURL, key)
+	}
+	return parsed, nil
 }
 
 func checkAddress(key, address string) error {

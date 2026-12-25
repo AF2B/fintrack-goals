@@ -15,6 +15,7 @@ import (
 
 	"github.com/AF2B/fintrack-goals/internal/httpapi"
 	"github.com/AF2B/fintrack-goals/internal/httpserver"
+	"github.com/AF2B/fintrack-goals/internal/ledger"
 	"github.com/AF2B/fintrack-goals/internal/logging"
 	"github.com/AF2B/fintrack-goals/internal/postgres"
 	"github.com/AF2B/fintrack-goals/internal/telemetry"
@@ -64,11 +65,12 @@ func serve(
 	defer pool.Close()
 
 	metrics := telemetry.NewMetrics()
-	api := httpapi.New(httpapi.Dependencies{
+	api := httpapi.New(&httpapi.Dependencies{
 		Logger:   logger,
 		Observer: metrics,
 		Database: pool,
 		Store:    postgres.NewStore(pool),
+		Ledger:   ledger.New(settings.ledgerURL),
 		Today: func() calendar.Date {
 			return calendar.DateOf(time.Now().In(settings.location))
 		},
