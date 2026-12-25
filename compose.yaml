@@ -1,0 +1,16 @@
+# Local PostgreSQL for development and tests. The password is not a secret: the
+# port is bound to this machine only.
+name: fintrack-goals
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "127.0.0.1:${DB_PORT:-54332}:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "--username=postgres", "--host=127.0.0.1"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
