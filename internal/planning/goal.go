@@ -50,10 +50,11 @@ type Goal struct {
 
 // Contribution is money a person puts in a goal.
 type Contribution struct {
-	ID     uuid.UUID // chosen by the caller: repeating it changes nothing
-	GoalID uuid.UUID
-	Amount money.Cents
-	Date   calendar.Date
+	// ID is chosen by the caller: repeating it changes nothing.
+	ID     uuid.UUID     `json:"id"`
+	GoalID uuid.UUID     `json:"goal_id"`
+	Amount money.Cents   `json:"amount_cents"`
+	Date   calendar.Date `json:"date"`
 }
 
 // GoalView is a goal with everything derived from it.

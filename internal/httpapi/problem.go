@@ -86,7 +86,7 @@ func classify(cause error) problem {
 	switch {
 	case errors.As(cause, &tooManyBytes):
 		return tooLarge
-	case errors.Is(cause, errInvalidBody):
+	case errors.Is(cause, errInvalidBody), errors.Is(cause, errInvalidQuery):
 		return invalidRequest
 	case errors.Is(cause, planning.ErrNotFound):
 		return notFound
