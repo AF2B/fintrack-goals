@@ -16,11 +16,6 @@ SELECT month, category, limit_cents
 FROM budgets
 WHERE owner_id = $1
 ORDER BY month, category`
-
-	updateGoalByName = `
-UPDATE goals
-SET kind = $3, target_cents = $4, saved_cents = $5, monthly_cents = $6, deadline = $7
-WHERE owner_id = $1 AND name = $2`
 )
 
 // AllBudgets returns the budgets of every month.
@@ -41,7 +36,8 @@ func (s *Store) AllBudgets(ctx context.Context, owner planning.OwnerID) ([]plann
 // Parameters:
 //   - ctx: bounds the write
 //   - owner: person the data belongs to
-//   - goals: goals already normalized; one replaces the goal with the same name
+//   - goals: goals already normalized; one replaces the goal with the same name,
+//     and goals that share a name replace each other in order, the oldest first
 //   - budgets: budgets; one replaces the budget of the same month and category
 func (s *Store) Import(
 	ctx context.Context,
@@ -50,10 +46,8 @@ func (s *Store) Import(
 	budgets []planning.Budget,
 ) error {
 	err := s.write(ctx, owner, func(tx pgx.Tx) error {
-		for index := range goals {
-			if err := importGoal(ctx, tx, owner, &goals[index]); err != nil {
-				return err
-			}
+		if err := importGoals(ctx, tx, owner, goals); err != nil {
+			return err
 		}
 		for _, budget := range budgets {
 			if err := setBudget(ctx, tx, owner, budget); err != nil {
@@ -68,16 +62,43 @@ func (s *Store) Import(
 	return nil
 }
 
-func importGoal(
+func importGoals(
 	ctx context.Context,
 	tx pgx.Tx,
 	owner planning.OwnerID,
-	goal *planning.Goal,
+	goals []planning.Goal,
 ) error {
-	updated, err := tx.Exec(ctx, updateGoalByName, goalArguments(&goal.GoalInput, uuid.UUID(owner))...)
-	if err != nil || updated.RowsAffected() > 0 {
+	stored, err := goalsByName(ctx, tx, owner)
+	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, insertGoal, goalArguments(&goal.GoalInput, uuid.UUID(owner), goal.CreatedOn.Time())...)
-	return err
+	for index := range goals {
+		goal := &goals[index]
+		statement, arguments := insertGoal, goalArguments(&goal.GoalInput, uuid.UUID(owner), goal.CreatedOn.Time())
+		if sameName := stored[goal.Name]; len(sameName) > 0 {
+			statement, arguments = updateGoal, goalArguments(&goal.GoalInput, uuid.UUID(owner), sameName[0])
+			stored[goal.Name] = sameName[1:] // each goal is replaced once
+		}
+		if _, err := tx.Exec(ctx, statement, arguments...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// goalsByName returns the goals of the owner under each name, the oldest first.
+func goalsByName(ctx context.Context, tx pgx.Tx, owner planning.OwnerID) (map[string][]uuid.UUID, error) {
+	rows, err := tx.Query(ctx, selectGoals, uuid.UUID(owner))
+	if err != nil {
+		return nil, err
+	}
+	goals, err := pgx.CollectRows(rows, scanGoal)
+	if err != nil {
+		return nil, err
+	}
+	byName := make(map[string][]uuid.UUID, len(goals))
+	for index := range goals {
+		byName[goals[index].Name] = append(byName[goals[index].Name], goals[index].ID)
+	}
+	return byName, nil
 }
