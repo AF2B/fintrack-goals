@@ -1,0 +1,115 @@
+package sheet_test
+
+import (
+	"bytes"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+	"github.com/xuri/excelize/v2"
+
+	"github.com/AF2B/fintrack-domain/calendar"
+	"github.com/AF2B/fintrack-domain/category"
+	"github.com/AF2B/fintrack-domain/money"
+
+	"github.com/AF2B/fintrack-goals/internal/planning"
+	"github.com/AF2B/fintrack-goals/internal/sheet"
+)
+
+var categories = []planning.Category{{ID: category.Other}}
+
+func FuzzWrittenFileReadsBack(f *testing.F) {
+	f.Add(int64(100000), int64(5), int64(12345), uint16(9))
+	f.Add(int64(money.MaxAmount), int64(money.MaxAmount), int64(1), uint16(0))
+	f.Fuzz(func(t *testing.T, target, saved, limit int64, months uint16) {
+		deadline := today(t).Month().AddMonths(int(months) % 1000)
+		goal := planning.Goal{
+			CreatedOn: today(t), Name: "Viagem", Kind: planning.Purchase,
+			Target: money.Cents(target), Saved: money.Cents(saved), Deadline: &deadline,
+		}
+		if _, err := goal.Normalized(); err != nil || limit <= 0 || planning.CheckLimit(money.Cents(limit)) != nil {
+			return
+		}
+		content := &sheet.Content{
+			Goals:   []planning.Goal{goal},
+			Budgets: []planning.Budget{{Month: deadline, Category: category.Other, Limit: money.Cents(limit)}},
+		}
+
+		var file bytes.Buffer
+		require.NoError(t, sheet.Write(&file, content))
+		read, err := sheet.Read(&file, categories, today(t))
+
+		require.NoError(t, err)
+		require.Equal(t, content, read)
+	})
+}
+
+func TestReadAcceptsFilesTypedByHand(t *testing.T) {
+	file := newFile(t, "Metas",
+		[]any{"tipo", "NOME", "Valor alvo", "Prazo"},
+		[]any{"Reserva", "Emergência", 1000.5, 46357},
+		[]any{},
+	)
+
+	content, err := sheet.Read(file, categories, today(t))
+
+	require.NoError(t, err)
+	require.Equal(t, money.Cents(100050), content.Goals[0].Target)
+	require.Equal(t, "2026-12", content.Goals[0].Deadline.String())
+	require.Equal(t, today(t), content.Goals[0].CreatedOn)
+	require.Empty(t, content.Budgets)
+}
+
+func TestReadReportsEveryProblem(t *testing.T) {
+	goals := newFile(t, "Metas",
+		[]any{"Nome", "Tipo", "Valor Alvo", "Prazo"},
+		[]any{"", "x", "y", "z"},
+	)
+	_, err := sheet.Read(goals, categories, today(t))
+	for _, column := range []string{"Nome", "Tipo", "Valor Alvo", "Prazo"} {
+		require.ErrorContains(t, err, "Metas line 2: "+column)
+	}
+
+	budgets := newFile(t, "Envelopes",
+		[]any{"Categoria", "Mês", "Alocado"},
+		[]any{"moradia", "2026-13", 0},
+	)
+	_, err = sheet.Read(budgets, categories, today(t))
+	for _, column := range []string{"Categoria", "Mês", "Alocado"} {
+		require.ErrorContains(t, err, "Envelopes line 2: "+column)
+	}
+}
+
+func TestReadRefusesOtherFiles(t *testing.T) {
+	tests := map[string]*bytes.Buffer{
+		"not a file":     bytes.NewBufferString("x"),
+		"other sheet":    newFile(t, "Plan1", []any{"Nome"}),
+		"missing column": newFile(t, "Metas", []any{"Nome"}),
+	}
+	for name, file := range tests {
+		t.Run(name, func(t *testing.T) {
+			_, err := sheet.Read(file, categories, today(t))
+			require.ErrorIs(t, err, planning.ErrInvalid)
+		})
+	}
+}
+
+func today(t *testing.T) calendar.Date {
+	t.Helper()
+	day, err := calendar.ParseDate("2026-04-15")
+	require.NoError(t, err)
+	return day
+}
+
+func newFile(t *testing.T, name string, rows ...[]any) *bytes.Buffer {
+	t.Helper()
+	file := excelize.NewFile()
+	require.NoError(t, file.SetSheetName("Sheet1", name))
+	for index, row := range rows {
+		cell, err := excelize.CoordinatesToCellName(1, index+1)
+		require.NoError(t, err)
+		require.NoError(t, file.SetSheetRow(name, cell, &row))
+	}
+	content, err := file.WriteToBuffer()
+	require.NoError(t, err)
+	return content
+}

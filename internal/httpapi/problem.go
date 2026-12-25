@@ -8,6 +8,7 @@ import (
 	"github.com/AF2B/fintrack-goals/internal/ledger"
 	"github.com/AF2B/fintrack-goals/internal/logging"
 	"github.com/AF2B/fintrack-goals/internal/planning"
+	"github.com/AF2B/fintrack-goals/internal/sheet"
 )
 
 const (
@@ -42,8 +43,32 @@ type problemBody struct {
 	Status    int    `json:"status"`
 	Code      string `json:"code"`
 	RequestID string `json:"request_id"`
-	// Fields names the invalid fields of the input, when there are any.
-	Fields []string `json:"fields,omitempty"`
+	detail
+}
+
+// maxReportedLines keeps the answer readable when a whole file is wrong.
+const maxReportedLines = 100
+
+// detail tells what is invalid in the input, when there is something.
+type detail struct {
+	Fields []string           `json:"fields,omitempty"`
+	Lines  []*sheet.LineError `json:"lines,omitempty"`
+}
+
+// invalidLines collects every joined [sheet.LineError], up to the limit.
+func invalidLines(cause error) []*sheet.LineError {
+	if joined, isJoined := cause.(interface{ Unwrap() []error }); isJoined { //nolint:errorlint // walks the tree
+		members := joined.Unwrap()
+		lines := make([]*sheet.LineError, 0, min(len(members), maxReportedLines))
+		for _, member := range members {
+			lines = append(lines, invalidLines(member)...)
+		}
+		return lines[:min(len(lines), maxReportedLines)]
+	}
+	if invalid, isLine := errors.AsType[*sheet.LineError](cause); isLine {
+		return []*sheet.LineError{invalid}
+	}
+	return nil
 }
 
 // writeError answers the error of a handler. What no rule explains is a failure
@@ -53,7 +78,7 @@ func (a *api) writeError(w http.ResponseWriter, r *http.Request, cause error) {
 	if known.status >= http.StatusInternalServerError {
 		a.logger.WithContext(r.Context()).WithError(cause).Error("request failed")
 	}
-	a.writeProblem(w, r, known, planning.InvalidFields(cause)...)
+	a.writeProblem(w, r, known, detail{Fields: planning.InvalidFields(cause), Lines: invalidLines(cause)})
 }
 
 func classify(cause error) problem {
@@ -80,7 +105,7 @@ func (a *api) writeProblem(
 	w http.ResponseWriter,
 	r *http.Request,
 	cause problem,
-	fields ...string,
+	details detail,
 ) {
 	w.Header().Set(contentTypeHeader, problemContentType)
 	a.writeBody(w, r, cause.status, problemBody{
@@ -88,7 +113,7 @@ func (a *api) writeProblem(
 		Status:    cause.status,
 		Code:      cause.code,
 		RequestID: logging.RequestID(r.Context()),
-		Fields:    fields,
+		detail:    details,
 	})
 }
 

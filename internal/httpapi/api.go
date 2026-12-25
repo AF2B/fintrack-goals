@@ -13,7 +13,10 @@ import (
 )
 
 const (
-	maxBodyBytes     = 1 << 20
+	maxBodyBytes = 1 << 20
+	// maxFileBytes limits everything sent in one request with a file.
+	maxFileBytes     = 32 << 20
+	filesPath        = "/goals/file"
 	readinessTimeout = 2 * time.Second
 )
 
@@ -31,6 +34,7 @@ type RequestObserver interface {
 type Store interface {
 	GoalStore
 	BudgetStore
+	FileStore
 }
 
 // Dependencies holds what the API needs. Every field is required.
@@ -72,6 +76,7 @@ func (a *api) routes() http.Handler {
 	mux.HandleFunc("GET /readyz", a.handleReadiness)
 	a.goalRoutes(mux)
 	a.budgetRoutes(mux)
+	a.fileRoutes(mux)
 	return mux
 }
 
@@ -88,7 +93,7 @@ func (a *api) handleReadiness(w http.ResponseWriter, r *http.Request) {
 
 	if err := a.database.Ping(ctx); err != nil {
 		a.logger.WithContext(ctx).WithError(err).Warn("database does not answer")
-		a.writeProblem(w, r, unavailable)
+		a.writeProblem(w, r, unavailable, detail{})
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
