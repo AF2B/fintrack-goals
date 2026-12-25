@@ -50,7 +50,7 @@ func newFixture(ping func() error) fixture {
 	logger := logging.New(logs, logrus.InfoLevel)
 	observer := &fakeObserver{}
 	return fixture{
-		handler: httpapi.New(httpapi.Dependencies{
+		handler: httpapi.New(&httpapi.Dependencies{
 			Logger:   logger,
 			Observer: observer,
 			Database: fakeDatabase{ping: ping},

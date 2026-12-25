@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/AF2B/fintrack-goals/internal/ledger"
 	"github.com/AF2B/fintrack-goals/internal/logging"
 	"github.com/AF2B/fintrack-goals/internal/planning"
 )
@@ -24,14 +25,15 @@ type problem struct {
 }
 
 var (
-	internalError   = problem{http.StatusInternalServerError, "internal_error", "Something went wrong"}
-	unavailable     = problem{http.StatusServiceUnavailable, "unavailable", "The service is not ready"}
-	unauthenticated = problem{http.StatusUnauthorized, "unauthenticated", "The request has no owner"}
-	notFound        = problem{http.StatusNotFound, "not_found", "The resource does not exist"}
-	goalCompleted   = problem{http.StatusConflict, "goal_completed", "The goal has nothing left to save"}
-	invalidRequest  = problem{http.StatusBadRequest, "invalid_request", "The request cannot be read"}
-	invalidValue    = problem{http.StatusUnprocessableEntity, "invalid_value", "Some values are not valid"}
-	tooLarge        = problem{http.StatusRequestEntityTooLarge, "too_large", "The request is too large"}
+	internalError     = problem{http.StatusInternalServerError, "internal_error", "Something went wrong"}
+	unavailable       = problem{http.StatusServiceUnavailable, "unavailable", "The service is not ready"}
+	unauthenticated   = problem{http.StatusUnauthorized, "unauthenticated", "The request has no owner"}
+	notFound          = problem{http.StatusNotFound, "not_found", "The resource does not exist"}
+	goalCompleted     = problem{http.StatusConflict, "goal_completed", "The goal has nothing left to save"}
+	ledgerUnavailable = problem{http.StatusBadGateway, "ledger_unavailable", "The entries cannot be read now"}
+	invalidRequest    = problem{http.StatusBadRequest, "invalid_request", "The request cannot be read"}
+	invalidValue      = problem{http.StatusUnprocessableEntity, "invalid_value", "Some values are not valid"}
+	tooLarge          = problem{http.StatusRequestEntityTooLarge, "too_large", "The request is too large"}
 )
 
 // problemBody is the RFC 9457 representation of a problem.
@@ -48,7 +50,7 @@ type problemBody struct {
 // of the service: it goes to the log, never to the client.
 func (a *api) writeError(w http.ResponseWriter, r *http.Request, cause error) {
 	known := classify(cause)
-	if known == internalError {
+	if known.status >= http.StatusInternalServerError {
 		a.logger.WithContext(r.Context()).WithError(cause).Error("request failed")
 	}
 	a.writeProblem(w, r, known, planning.InvalidFields(cause)...)
@@ -63,6 +65,8 @@ func classify(cause error) problem {
 		return invalidRequest
 	case errors.Is(cause, planning.ErrNotFound):
 		return notFound
+	case errors.Is(cause, ledger.ErrUnavailable):
+		return ledgerUnavailable
 	case errors.Is(cause, planning.ErrGoalCompleted):
 		return goalCompleted
 	case errors.Is(cause, planning.ErrInvalid):
