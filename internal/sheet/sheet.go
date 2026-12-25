@@ -1,5 +1,5 @@
-// Package sheet reads and writes the Excel files a person exchanges with the
-// goals service.
+// Package sheet reads the spreadsheets that a person brings to the goals service
+// and writes the Excel files they take from it.
 package sheet
 
 import (
@@ -13,8 +13,7 @@ const (
 	budgetsSheet = "Envelopes"
 )
 
-// Headers, without the unit that written files add. Reading finds them by name,
-// in any order and case, with or without the unit.
+// Headers, without the unit that written files add.
 const (
 	headerNumber   = "#"
 	headerName     = "Nome"
@@ -43,8 +42,9 @@ type Content struct {
 	Budgets []planning.Budget
 }
 
-// LineError reports what a line of a file has wrong. It matches
-// [planning.ErrInvalid] and never carries the value, which may be personal.
+// LineError reports what a line of a file has wrong, or the whole file when the
+// line is zero. It matches [planning.ErrInvalid] and never carries the value,
+// which may be personal.
 type LineError struct {
 	Sheet  string `json:"sheet"`
 	Line   int    `json:"line"`

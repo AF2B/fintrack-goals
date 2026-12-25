@@ -38,6 +38,19 @@ func TestBudgetStatus(t *testing.T) {
 	}
 }
 
+// Nobody limits how much salary may come in.
+func TestIncomeCategoriesHaveNoBudget(t *testing.T) {
+	builtins := category.Builtins()
+	categories := make([]planning.Category, len(builtins))
+	for index, info := range builtins {
+		categories[index] = planning.Category{Info: info}
+	}
+
+	for _, view := range planning.ViewBudgets(nil, categories, nil) {
+		require.False(t, view.Category.Income, view.Category.Label)
+	}
+}
+
 func TestRemovedCategoryIsShownOnlyWithABudget(t *testing.T) {
 	kept, gone := category.Custom(uuid.New()), category.Custom(uuid.New())
 	categories := []planning.Category{{ID: kept, Removed: true}, {ID: gone, Removed: true}}

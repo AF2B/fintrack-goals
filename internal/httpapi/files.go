@@ -3,6 +3,8 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"fmt"
+	"io"
 	"mime"
 	"net/http"
 
@@ -56,7 +58,11 @@ func (a *api) handleImport(w http.ResponseWriter, r *http.Request, owner plannin
 	if err != nil {
 		return err
 	}
-	content, err := sheet.Read(r.Body, categories, a.today())
+	file, err := io.ReadAll(r.Body) // already limited, see limitBody
+	if err != nil {
+		return fmt.Errorf("read file: %w", err)
+	}
+	content, err := sheet.Read(file, categories, a.today())
 	if err != nil {
 		return err
 	}

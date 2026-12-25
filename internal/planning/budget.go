@@ -54,7 +54,8 @@ type BudgetView struct {
 //   - categories: categories of the owner, in the order to show
 //   - spending: what was spent in the month
 //
-// A removed category is shown only while it has a budget.
+// A category that was removed, or that is only for income, is shown only while it
+// has a budget.
 func ViewBudgets(
 	budgets []Budget,
 	categories []Category,
@@ -67,7 +68,7 @@ func ViewBudgets(
 	views := make([]BudgetView, 0, len(categories))
 	for _, known := range categories {
 		limit := limits[known.ID]
-		if known.Removed && limit == 0 {
+		if (known.Removed || known.Income) && limit == 0 {
 			continue
 		}
 		views = append(views, newBudgetView(known.Info, limit, spending[known.ID]))
