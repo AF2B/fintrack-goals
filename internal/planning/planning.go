@@ -22,6 +22,7 @@ var (
 	ErrInvalid       = errors.New("invalid value")
 	ErrGoalCompleted = errors.New("goal is completed")
 	ErrGoalChanged   = errors.New("goal changed since it was read")
+	ErrNothingToCopy = errors.New("no new budget to copy")
 	// ErrAlreadySent reports a request that was recorded before with other values.
 	ErrAlreadySent = errors.New("request already recorded with other values")
 )

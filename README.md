@@ -67,6 +67,7 @@ flowchart TD
 | `/goals` | goals with progress, projection and totals; a `POST` with an `Idempotency-Key` creates once, and a `PUT` with `seen_saved_cents` never undoes a contribution made meanwhile |
 | `/goals/{id}/contributions/{id}` | money put in a goal; the caller chooses the ID, so a repeated request counts once |
 | `/budgets/{month}` | limit and spending of every category; one that is only for income appears if it has a limit |
+| `POST /budgets/{month}/copy` | gives the month the limits of the last month that has any, and changes none that it already has |
 | `/goals/file` | goals and budgets: `GET` writes an Excel file, and `POST` reads a spreadsheet of any format, with the columns found by their names |
 | `/backup` | everything an owner has; `PUT` replaces it, `?dry_run=true` only checks |
 

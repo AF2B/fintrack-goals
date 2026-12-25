@@ -23,6 +23,12 @@ const (
 type BudgetStore interface {
 	Budgets(ctx context.Context, owner planning.OwnerID, month calendar.Month) ([]planning.Budget, error)
 	SetBudget(ctx context.Context, owner planning.OwnerID, budget planning.Budget) error
+	CopyBudgets(
+		ctx context.Context,
+		owner planning.OwnerID,
+		month calendar.Month,
+		categories []category.ID,
+	) error
 }
 
 // Ledger tells what a person has and spends.
@@ -34,6 +40,7 @@ type Ledger interface {
 func (a *api) budgetRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /budgets/{month}", a.owned(a.handleBudgets))
 	mux.HandleFunc("PUT /budgets/{month}/{category}", a.owned(a.handleSetBudget))
+	mux.HandleFunc("POST /budgets/{month}/copy", a.owned(a.handleCopyBudgets))
 }
 
 func (a *api) handleBudgets(w http.ResponseWriter, r *http.Request, owner planning.OwnerID) error {
@@ -80,6 +87,23 @@ func (a *api) handleSetBudget(w http.ResponseWriter, r *http.Request, owner plan
 	}
 	budget := planning.Budget{Month: month, Category: id, Limit: input.Limit}
 	if err := a.store.SetBudget(r.Context(), owner, budget); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// handleCopyBudgets repeats the limits of the last month that has any.
+func (a *api) handleCopyBudgets(w http.ResponseWriter, r *http.Request, owner planning.OwnerID) error {
+	month, err := pathMonth(r)
+	if err != nil {
+		return err
+	}
+	categories, err := a.ledger.Categories(r.Context(), owner)
+	if err != nil {
+		return err
+	}
+	if err := a.store.CopyBudgets(r.Context(), owner, month, planning.InUse(categories)); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
