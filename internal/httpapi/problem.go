@@ -35,6 +35,7 @@ var (
 	unauthenticated   = problem{http.StatusUnauthorized, "unauthenticated", "The request has no owner"}
 	notFound          = problem{http.StatusNotFound, "not_found", "The resource does not exist"}
 	goalCompleted     = problem{http.StatusConflict, "goal_completed", "The goal has nothing left to save"}
+	goalChanged       = problem{http.StatusConflict, "goal_changed", "The saved amount changed since the goal was read"}
 	ledgerUnavailable = problem{http.StatusBadGateway, "ledger_unavailable", "The entries cannot be read now"}
 	invalidRequest    = problem{http.StatusBadRequest, "invalid_request", "The request cannot be read"}
 	invalidValue      = problem{http.StatusUnprocessableEntity, "invalid_value", "Some values are not valid"}
@@ -102,6 +103,8 @@ func classify(cause error) problem {
 		return ledgerUnavailable
 	case errors.Is(cause, planning.ErrGoalCompleted):
 		return goalCompleted
+	case errors.Is(cause, planning.ErrGoalChanged):
+		return goalChanged
 	case errors.Is(cause, planning.ErrInvalid):
 		return invalidValue
 	default:
