@@ -40,6 +40,15 @@ type GoalInput struct {
 	Deadline *calendar.Month `json:"deadline"`
 }
 
+// GoalEdit is the new content of a goal that exists.
+type GoalEdit struct {
+	GoalInput
+
+	// SeenSaved is the saved amount when the person started to edit. Without it
+	// the new amount replaces whatever is stored.
+	SeenSaved *money.Cents
+}
+
 // Goal is a stored goal.
 type Goal struct {
 	GoalInput
@@ -127,6 +136,17 @@ func (g *GoalInput) CheckPlan(current calendar.Month, previous *GoalInput) error
 		return &FieldError{Field: "deadline"}
 	}
 	return check(left == 0 || g.Monthly <= divideUp(g.Target, left), "monthly_cents")
+}
+
+// Check refuses what [GoalInput.CheckPlan] refuses, and an edit made without
+// seeing a contribution, which it would undo.
+//
+// The error is [ErrGoalChanged] in the second case.
+func (e *GoalEdit) Check(current calendar.Month, previous *GoalInput) error {
+	if e.SeenSaved != nil && *e.SeenSaved != previous.Saved {
+		return ErrGoalChanged
+	}
+	return e.CheckPlan(current, previous)
 }
 
 // Contribute returns how much of an amount the goal still takes.

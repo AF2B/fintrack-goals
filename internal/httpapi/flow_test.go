@@ -137,6 +137,25 @@ func TestGoalLifeCycle(t *testing.T) {
 	require.Empty(t, person.goals().Goals)
 }
 
+// A person edits a goal that was open since before a contribution.
+func TestEditKeepsAContributionItDidNotSee(t *testing.T) {
+	person := newPerson(t)
+	person.call(http.MethodPost, "/goals", goalInput(1000, 100, nil), http.StatusCreated)
+	path := "/goals/" + person.goals().Goals[0].ID
+	person.call(http.MethodPut, path+"/contributions/"+uuid.NewString(), object{"amount_cents": 50}, http.StatusNoContent)
+
+	edit := goalInput(2000, 100, nil)
+	edit["seen_saved_cents"] = 100
+	refused := read[struct{ Code string }](t, person.call(http.MethodPut, path, edit, http.StatusConflict))
+	require.Equal(t, "goal_changed", refused.Code)
+	require.Equal(t, 150, person.goals().Goals[0].Saved)
+
+	edit["saved_cents"], edit["seen_saved_cents"] = 150, 150
+	person.call(http.MethodPut, path, edit, http.StatusNoContent)
+	person.call(http.MethodPut, path, goalInput(2000, 0, nil), http.StatusNoContent)
+	require.Zero(t, person.goals().Goals[0].Saved, "a client that does not tell what it saw replaces the amount")
+}
+
 // The database has no way to keep the NUL character.
 func TestNULCharacterIsAnInvalidValue(t *testing.T) {
 	person := newPerson(t)

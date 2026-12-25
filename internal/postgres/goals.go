@@ -85,23 +85,24 @@ func (s *Store) CreateGoal(
 //   - ctx: bounds the write
 //   - owner: person the goal belongs to
 //   - id: goal to change
-//   - input: new content, already normalized
+//   - edit: new content, already normalized
 //   - today: decides whether a new deadline is past
 //
-// The error is [planning.ErrNotFound] when the owner has no such goal, and
-// matches [planning.ErrInvalid] when the new plan is not possible.
+// The error is [planning.ErrNotFound] when the owner has no such goal,
+// [planning.ErrGoalChanged] when the edit would undo a contribution, and matches
+// [planning.ErrInvalid] when the new plan is not possible.
 func (s *Store) UpdateGoal(
 	ctx context.Context,
 	owner planning.OwnerID,
 	id uuid.UUID,
-	input *planning.GoalInput,
+	edit *planning.GoalEdit,
 	today calendar.Date,
 ) error {
 	err := s.changeGoal(ctx, owner, id, func(tx pgx.Tx, previous *planning.Goal) error {
-		if err := input.CheckPlan(today.Month(), &previous.GoalInput); err != nil {
+		if err := edit.Check(today.Month(), &previous.GoalInput); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, updateGoal, goalArguments(input, uuid.UUID(owner), id)...)
+		_, err := tx.Exec(ctx, updateGoal, goalArguments(&edit.GoalInput, uuid.UUID(owner), id)...)
 		return err
 	})
 	if err != nil {

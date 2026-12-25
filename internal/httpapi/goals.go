@@ -19,9 +19,16 @@ const contributionParameter = "contribution"
 type GoalStore interface {
 	Goals(ctx context.Context, owner planning.OwnerID) ([]planning.Goal, error)
 	CreateGoal(ctx context.Context, owner planning.OwnerID, input *planning.GoalInput, today calendar.Date) (planning.Goal, error)
-	UpdateGoal(ctx context.Context, owner planning.OwnerID, id uuid.UUID, input *planning.GoalInput, today calendar.Date) error
+	UpdateGoal(ctx context.Context, owner planning.OwnerID, id uuid.UUID, edit *planning.GoalEdit, today calendar.Date) error
 	DeleteGoal(ctx context.Context, owner planning.OwnerID, id uuid.UUID) error
 	Contribute(ctx context.Context, owner planning.OwnerID, contribution planning.Contribution) error
+}
+
+// goalChange is a goal with the saved amount that the person was looking at.
+type goalChange struct {
+	planning.GoalInput
+
+	SeenSaved *money.Cents `json:"seen_saved_cents"`
 }
 
 func (a *api) goalRoutes(mux *http.ServeMux) {
@@ -59,11 +66,16 @@ func (a *api) handleUpdateGoal(w http.ResponseWriter, r *http.Request, owner pla
 	if err != nil {
 		return err
 	}
-	input, err := readGoal(r)
+	change, err := decode[goalChange](r)
 	if err != nil {
 		return err
 	}
-	if err := a.store.UpdateGoal(r.Context(), owner, id, input, a.today()); err != nil {
+	input, err := change.Normalized()
+	if err != nil {
+		return err
+	}
+	edit := &planning.GoalEdit{GoalInput: *input, SeenSaved: change.SeenSaved}
+	if err := a.store.UpdateGoal(r.Context(), owner, id, edit, a.today()); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)

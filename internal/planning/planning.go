@@ -21,6 +21,7 @@ var (
 	ErrNotFound      = errors.New("not found")
 	ErrInvalid       = errors.New("invalid value")
 	ErrGoalCompleted = errors.New("goal is completed")
+	ErrGoalChanged   = errors.New("goal changed since it was read")
 )
 
 // OwnerID identifies the person the data belongs to.
