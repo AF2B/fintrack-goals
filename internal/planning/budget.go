@@ -108,3 +108,14 @@ func CheckCategory(id category.ID, categories []Category) error {
 	}
 	return &FieldError{Field: "category"}
 }
+
+// InUse returns the categories that a new budget may have.
+func InUse(categories []Category) []category.ID {
+	ids := make([]category.ID, 0, len(categories))
+	for _, known := range categories {
+		if !known.Removed {
+			ids = append(ids, known.ID)
+		}
+	}
+	return ids
+}

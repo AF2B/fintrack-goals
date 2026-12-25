@@ -73,6 +73,47 @@ func TestBudgetLifeCycle(t *testing.T) {
 	require.Equal(t, "none", person.budget("2026-04").Status)
 }
 
+func TestBudgetsAreCopiedFromTheLastMonthThatHasAny(t *testing.T) {
+	person := newPerson(t)
+	set := func(path string, limit int) {
+		person.call(http.MethodPut, "/budgets/"+path, object{"limit_cents": limit}, http.StatusNoContent)
+	}
+	refused := func(month string) {
+		body := read[struct{ Code string }](t, person.call(
+			http.MethodPost, "/budgets/"+month+"/copy", nil, http.StatusConflict))
+		require.Equal(t, "nothing_to_copy", body.Code)
+	}
+	refused("2026-04")
+
+	set("2026-01/outro", 100)
+	set("2026-02/outro", 200)
+	set("2026-02/lazer", 300)
+	set("2026-04/lazer", 400)
+	set("2026-05/outro", 500)
+	person.call(http.MethodPost, "/budgets/2026-04/copy", nil, http.StatusNoContent)
+
+	require.Equal(t, map[string]int{"outro": 200, "lazer": 400}, person.limits("2026-04"))
+	require.Equal(t, map[string]int{"outro": 200, "lazer": 300}, person.limits("2026-02"), "the source stays")
+	require.Equal(t, map[string]int{"outro": 500}, person.limits("2026-05"))
+	refused("2026-04")
+	person.call(http.MethodPost, "/budgets/x/copy", nil, http.StatusNotFound)
+	person = person.another()
+	refused("2026-04")
+}
+
+// limits returns the limit of each category that has one.
+func (p person) limits(month string) map[string]int {
+	p.t.Helper()
+	body := read[struct{ Budgets []budgetBody }](p.t, p.call(http.MethodGet, "/budgets/"+month, nil, http.StatusOK))
+	limits := make(map[string]int, len(body.Budgets))
+	for _, budget := range body.Budgets {
+		if budget.Limit != 0 {
+			limits[budget.Category.ID] = budget.Limit
+		}
+	}
+	return limits
+}
+
 func TestInvalidBudgets(t *testing.T) {
 	person := newPerson(t)
 	unknown := "/budgets/2026-04/custom-0199a000-0000-7000-8000-000000000000"

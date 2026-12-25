@@ -26,6 +26,15 @@ INSERT INTO budgets (owner_id, month, category, limit_cents)
 VALUES ($1, $2, $3, $4)
 ON CONFLICT (owner_id, month, category) DO UPDATE SET limit_cents = excluded.limit_cents`
 
+	// copyBudgets never changes a limit that the month already has.
+	copyBudgets = `
+INSERT INTO budgets (owner_id, month, category, limit_cents)
+SELECT owner_id, $2, category, limit_cents
+FROM budgets
+WHERE owner_id = $1 AND category = ANY($3)
+  AND month = (SELECT max(month) FROM budgets WHERE owner_id = $1 AND month < $2)
+ON CONFLICT (owner_id, month, category) DO NOTHING`
+
 	deleteBudget = `DELETE FROM budgets WHERE owner_id = $1 AND month = $2 AND category = $3`
 )
 
@@ -57,6 +66,39 @@ func (s *Store) SetBudget(
 	})
 	if err != nil {
 		return fmt.Errorf("set budget: %w", err)
+	}
+	return nil
+}
+
+// CopyBudgets gives a month the limits of the last month before it that has any. A
+// limit that the month already has stays as it is.
+//
+// Parameters:
+//   - ctx: bounds the write
+//   - owner: person the budgets belong to
+//   - month: month that receives the limits
+//   - categories: categories that may still have a budget
+//
+// The error is [planning.ErrNothingToCopy] when there is no new limit.
+func (s *Store) CopyBudgets(
+	ctx context.Context,
+	owner planning.OwnerID,
+	month calendar.Month,
+	categories []category.ID,
+) error {
+	codes := make([]string, len(categories))
+	for index, id := range categories {
+		codes[index] = id.String()
+	}
+	err := s.write(ctx, owner, func(tx pgx.Tx) error {
+		copied, err := tx.Exec(ctx, copyBudgets, uuid.UUID(owner), month.Day(1).Time(), codes)
+		if err == nil && copied.RowsAffected() == 0 {
+			return planning.ErrNothingToCopy
+		}
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("copy budgets: %w", err)
 	}
 	return nil
 }

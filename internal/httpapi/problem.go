@@ -37,6 +37,7 @@ var (
 	goalCompleted     = problem{http.StatusConflict, "goal_completed", "The goal has nothing left to save"}
 	alreadySent       = problem{http.StatusConflict, "already_sent", "The same request was recorded with other values"}
 	goalChanged       = problem{http.StatusConflict, "goal_changed", "The saved amount changed since the goal was read"}
+	nothingToCopy     = problem{http.StatusConflict, "nothing_to_copy", "No earlier month has a limit that this one lacks"}
 	ledgerUnavailable = problem{http.StatusBadGateway, "ledger_unavailable", "The entries cannot be read now"}
 	invalidRequest    = problem{http.StatusBadRequest, "invalid_request", "The request cannot be read"}
 	invalidValue      = problem{http.StatusUnprocessableEntity, "invalid_value", "Some values are not valid"}
@@ -108,6 +109,8 @@ func classify(cause error) problem {
 		return alreadySent
 	case errors.Is(cause, planning.ErrGoalChanged):
 		return goalChanged
+	case errors.Is(cause, planning.ErrNothingToCopy):
+		return nothingToCopy
 	case errors.Is(cause, planning.ErrInvalid):
 		return invalidValue
 	default:
