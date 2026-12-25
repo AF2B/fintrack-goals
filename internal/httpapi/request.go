@@ -1,0 +1,61 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+
+	"github.com/google/uuid"
+
+	"github.com/AF2B/fintrack-goals/internal/planning"
+)
+
+const (
+	ownerHeader = "X-Owner-ID"
+	idParameter = "id"
+)
+
+var errInvalidBody = errors.New("invalid body")
+
+// ownedHandler answers a request made on behalf of an owner.
+type ownedHandler func(w http.ResponseWriter, r *http.Request, owner planning.OwnerID) error
+
+// owned gives the handler the owner of the request, which only the gateway may
+// set, and answers its error.
+func (a *api) owned(next ownedHandler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		owner, err := uuid.Parse(r.Header.Get(ownerHeader))
+		if err != nil || owner == uuid.Nil {
+			a.writeProblem(w, r, unauthenticated)
+			return
+		}
+		if err := next(w, r, planning.OwnerID(owner)); err != nil {
+			a.writeError(w, r, err)
+		}
+	}
+}
+
+// decode reads exactly one JSON value, without unknown fields.
+func decode[T any](r *http.Request) (T, error) {
+	var body T
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&body); err != nil {
+		return body, fmt.Errorf("%w: %w", errInvalidBody, err)
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return body, fmt.Errorf("%w: more than one value", errInvalidBody)
+	}
+	return body, nil
+}
+
+// pathID reads the identifier of the path. One that is not valid names nothing.
+func pathID(r *http.Request) (uuid.UUID, error) {
+	id, err := uuid.Parse(r.PathValue(idParameter))
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("%w: %w", planning.ErrNotFound, err)
+	}
+	return id, nil
+}

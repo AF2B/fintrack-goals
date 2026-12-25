@@ -1,0 +1,155 @@
+package httpapi_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/sirupsen/logrus"
+	"github.com/stretchr/testify/require"
+
+	"github.com/AF2B/fintrack-domain/calendar"
+
+	"github.com/AF2B/fintrack-goals/internal/httpapi"
+	"github.com/AF2B/fintrack-goals/internal/logging"
+	"github.com/AF2B/fintrack-goals/internal/postgres"
+)
+
+const (
+	testDatabaseKey = "TEST_DATABASE_URL"
+	today           = "2026-04-15"
+)
+
+// person talks to the whole service, database included, as one owner.
+type person struct {
+	t       *testing.T
+	handler http.Handler
+	owner   string
+}
+
+// newPerson skips the test without a database: see make test-integration.
+func newPerson(t *testing.T) person {
+	t.Helper()
+	url := os.Getenv(testDatabaseKey)
+	if url == "" {
+		t.Skipf("%s is not set: run make test-integration", testDatabaseKey)
+	}
+	pool, err := pgxpool.New(t.Context(), url)
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+	require.NoError(t, postgres.Migrate(pool))
+
+	day, err := calendar.ParseDate(today)
+	require.NoError(t, err)
+	return person{
+		t: t,
+		handler: httpapi.New(httpapi.Dependencies{
+			Logger:   logging.New(io.Discard, logrus.ErrorLevel),
+			Observer: &fakeObserver{},
+			Database: pool,
+			Store:    postgres.NewStore(pool),
+			Today:    func() calendar.Date { return day },
+		}),
+		owner: uuid.NewString(),
+	}
+}
+
+// another returns a second owner of the same service.
+func (p person) another() person {
+	p.owner = uuid.NewString()
+	return p
+}
+
+// call sends a request and checks the status. A nil body sends none.
+func (p person) call(method, path string, body any, wantStatus int) []byte {
+	p.t.Helper()
+	var content bytes.Buffer
+	if body != nil {
+		require.NoError(p.t, json.NewEncoder(&content).Encode(body))
+	}
+	request := httptest.NewRequestWithContext(p.t.Context(), method, path, &content)
+	request.Header.Set("X-Owner-ID", p.owner)
+	recorder := httptest.NewRecorder()
+	p.handler.ServeHTTP(recorder, request)
+	require.Equal(p.t, wantStatus, recorder.Code, recorder.Body.String())
+	return recorder.Body.Bytes()
+}
+
+type object = map[string]any
+
+func read[T any](t *testing.T, content []byte) T {
+	t.Helper()
+	var body T
+	require.NoError(t, json.Unmarshal(content, &body))
+	return body
+}
+
+func goalInput(target, saved int, deadline any) object {
+	return object{
+		"name": " Viagem ", "kind": "compra", "target_cents": target, "saved_cents": saved,
+		"monthly_cents": 0, "deadline": deadline,
+	}
+}
+
+type goalsBody struct {
+	Goals []struct {
+		ID     string
+		Name   string
+		Saved  int `json:"saved_cents"`
+		Status string
+	}
+	Summary struct {
+		Count int
+		Saved int `json:"saved_cents"`
+	}
+}
+
+func (p person) goals() goalsBody {
+	p.t.Helper()
+	return read[goalsBody](p.t, p.call(http.MethodGet, "/goals", nil, http.StatusOK))
+}
+
+func TestGoalLifeCycle(t *testing.T) {
+	person := newPerson(t)
+	person.call(http.MethodPost, "/goals", goalInput(100000, 20000, "2026-06"), http.StatusCreated)
+	person.call(http.MethodPost, "/goals", goalInput(100000, 0, "2026-03"), http.StatusUnprocessableEntity)
+	person.call(http.MethodPost, "/goals", goalInput(0, 0, nil), http.StatusUnprocessableEntity)
+
+	goals := person.goals()
+	require.Len(t, goals.Goals, 1)
+	require.Equal(t, "Viagem", goals.Goals[0].Name)
+	require.Equal(t, "attention", goals.Goals[0].Status)
+	path := "/goals/" + goals.Goals[0].ID
+
+	person.call(http.MethodPut, path, goalInput(50000, 20000, nil), http.StatusNoContent)
+	require.Equal(t, "in_progress", person.goals().Goals[0].Status)
+	person.another().call(http.MethodPut, path, goalInput(1, 0, nil), http.StatusNotFound)
+	person.another().call(http.MethodDelete, path, nil, http.StatusNotFound)
+	person.call(http.MethodDelete, path, nil, http.StatusNoContent)
+	person.call(http.MethodDelete, path, nil, http.StatusNotFound)
+	require.Empty(t, person.goals().Goals)
+}
+
+func TestRepeatedContributionCountsOnce(t *testing.T) {
+	person := newPerson(t)
+	person.call(http.MethodPost, "/goals", goalInput(1000, 0, nil), http.StatusCreated)
+	path := "/goals/" + person.goals().Goals[0].ID + "/contributions/"
+	first := path + uuid.NewString()
+
+	person.call(http.MethodPut, first, object{"amount_cents": 400}, http.StatusNoContent)
+	person.call(http.MethodPut, first, object{"amount_cents": 400}, http.StatusNoContent)
+	require.Equal(t, 400, person.goals().Goals[0].Saved)
+
+	person.call(http.MethodPut, path+uuid.NewString(), object{"amount_cents": 0}, http.StatusUnprocessableEntity)
+	person.call(http.MethodPut, path+uuid.NewString(), object{"amount_cents": 9999}, http.StatusNoContent)
+	require.Equal(t, "completed", person.goals().Goals[0].Status)
+	require.Equal(t, 1000, person.goals().Summary.Saved)
+	person.call(http.MethodPut, path+uuid.NewString(), object{"amount_cents": 1}, http.StatusConflict)
+	person.another().call(http.MethodPut, first, object{"amount_cents": 1}, http.StatusNotFound)
+}

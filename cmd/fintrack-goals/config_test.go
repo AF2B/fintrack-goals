@@ -22,6 +22,7 @@ func TestLoadUsesTheDefaults(t *testing.T) {
 	require.Equal(t, databaseURL, settings.databaseURL)
 	require.Equal(t, logrus.InfoLevel, settings.logLevel)
 	require.Empty(t, settings.sentryDSN)
+	require.Equal(t, "America/Sao_Paulo", settings.location.String())
 }
 
 func TestLoadPrefersTheEnvironmentOverTheFile(t *testing.T) {
@@ -42,10 +43,12 @@ func TestLoadReportsEveryInvalidSetting(t *testing.T) {
 	t.Setenv("DATABASE_URL", "")
 	t.Setenv("LISTEN_ADDRESS", "localhost")
 	t.Setenv("LOG_LEVEL", "loud")
+	t.Setenv("TIME_ZONE", "Mars/Base")
 
 	_, err := readConfig("")
 
 	require.ErrorIs(t, err, errMissingDatabaseURL)
 	require.ErrorIs(t, err, errInvalidAddress)
 	require.ErrorIs(t, err, errInvalidLogLevel)
+	require.ErrorIs(t, err, errInvalidTimeZone)
 }

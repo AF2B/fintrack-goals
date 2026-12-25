@@ -3,6 +3,7 @@ module github.com/AF2B/fintrack-goals
 go 1.27.5
 
 require (
+	github.com/AF2B/fintrack-domain v0.0.0-20261225160407-29d4be585798
 	github.com/getsentry/sentry-go v0.50.1
 	github.com/golang-migrate/migrate/v4 v4.20.1
 	github.com/google/go-cmp v0.7.0
