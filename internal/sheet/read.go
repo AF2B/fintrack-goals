@@ -50,7 +50,8 @@ type line struct {
 //
 // Parameters:
 //   - input: content of the file
-//   - categories: categories of the owner; a budget must have one of them
+//   - categories: categories of the owner, removed ones included; a budget must have
+//     one of them
 //   - today: day given to a goal that does not say when it was created
 //
 // The file is refused as a whole: the error joins one [LineError] per problem.
@@ -184,17 +185,17 @@ func (l *line) goal(today calendar.Date) (planning.Goal, error) {
 }
 
 func (l *line) budget(categories []planning.Category) (planning.Budget, error) {
-	id, categoryErr := category.Parse(l.cell(headerCategory))
-	if categoryErr == nil {
-		categoryErr = planning.CheckCategory(id, categories)
-	}
+	id, err := category.Parse(l.cell(headerCategory))
+	// A removed category is accepted: the exported file has the budgets it kept.
+	isKnown := err == nil &&
+		slices.ContainsFunc(categories, func(known planning.Category) bool { return known.ID == id })
 	budget := planning.Budget{
 		Category: id,
 		Month:    parseMonth(l.cell(headerMonth), l.from1904),
 		Limit:    parseAmount(l.cell(headerLimit)),
 	}
 	var problems []error // nil on purpose: almost always empty
-	if categoryErr != nil {
+	if !isKnown {
 		problems = append(problems, l.problem(headerCategory))
 	}
 	if budget.Month.IsZero() {

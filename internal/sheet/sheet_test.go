@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"github.com/xuri/excelize/v2"
 
@@ -45,7 +46,8 @@ func FuzzWrittenFileReadsBack(f *testing.F) {
 }
 
 func TestReadAcceptsFilesTypedByHand(t *testing.T) {
-	file := newFile(t, "Metas",
+	file := newFile(
+		t, "Metas",
 		[]any{"tipo", "NOME", "Valor alvo", "Prazo"},
 		[]any{"Reserva", "Emergência", 1000.5, 46357},
 		[]any{},
@@ -85,7 +87,8 @@ func TestReadAcceptsTheDatesOfExcel(t *testing.T) {
 }
 
 func TestReadReportsEveryProblem(t *testing.T) {
-	goals := newFile(t, "Metas",
+	goals := newFile(
+		t, "Metas",
 		[]any{"Nome", "Tipo", "Valor Alvo", "Prazo", "Criada em"},
 		[]any{"", "x", "y", "z", "w"},
 	)
@@ -94,7 +97,8 @@ func TestReadReportsEveryProblem(t *testing.T) {
 		require.ErrorContains(t, err, "Metas line 2: "+column)
 	}
 
-	budgets := newFile(t, "Envelopes",
+	budgets := newFile(
+		t, "Envelopes",
 		[]any{"Categoria", "Mês", "Alocado"},
 		[]any{"moradia", "2026-13", 0},
 	)
@@ -102,6 +106,19 @@ func TestReadReportsEveryProblem(t *testing.T) {
 	for _, column := range []string{"Categoria", "Mês", "Alocado"} {
 		require.ErrorContains(t, err, "Envelopes line 2: "+column)
 	}
+}
+
+// A budget outlives its category, and the file that a person exports has both.
+func TestReadAcceptsTheBudgetOfARemovedCategory(t *testing.T) {
+	removed := category.Custom(uuid.New())
+	budgets := []planning.Budget{{Month: today(t).Month(), Category: removed, Limit: 100}}
+	var file bytes.Buffer
+	require.NoError(t, sheet.Write(&file, &sheet.Content{Budgets: budgets}))
+
+	read, err := sheet.Read(&file, []planning.Category{{ID: removed, Removed: true}}, today(t))
+
+	require.NoError(t, err)
+	require.Equal(t, budgets, read.Budgets)
 }
 
 func TestReadRefusesOtherFiles(t *testing.T) {
