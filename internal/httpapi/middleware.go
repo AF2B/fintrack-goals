@@ -34,7 +34,7 @@ func limitBody(next http.Handler) http.Handler {
 	common := http.MaxBytesHandler(next, maxBodyBytes)
 	files := http.MaxBytesHandler(next, maxFileBytes)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == filesPath {
+		if r.URL.Path == filesPath || r.URL.Path == backupPath {
 			files.ServeHTTP(w, r)
 			return
 		}

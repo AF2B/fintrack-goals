@@ -12,6 +12,19 @@ make run       # http://127.0.0.1:8082
 
 `make` lists every target; `make ci` is what the pipeline runs.
 
+## API
+
+| Path | What it does |
+|---|---|
+| `/goals` | goals with progress, projection and totals |
+| `/goals/{id}/contributions/{id}` | money put in a goal; the caller chooses the ID, so a repeated request counts once |
+| `/budgets/{month}` | limit and spending of every category |
+| `/goals/file` | goals and budgets as an Excel file |
+| `/backup` | everything an owner has; `PUT` replaces it, `?dry_run=true` only checks |
+
+What was spent comes from [`fintrack-ledger`](https://github.com/AF2B/fintrack-ledger),
+found through `LEDGER_URL`.
+
 ## Rules
 
 - Amounts are cents, and shares are basis points: 5000 is 50%.

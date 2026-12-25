@@ -17,7 +17,10 @@ const (
 	idParameter = "id"
 )
 
-var errInvalidBody = errors.New("invalid body")
+var (
+	errInvalidBody  = errors.New("invalid body")
+	errInvalidQuery = errors.New("invalid query")
+)
 
 // ownedHandler answers a request made on behalf of an owner.
 type ownedHandler func(w http.ResponseWriter, r *http.Request, owner planning.OwnerID) error
@@ -58,4 +61,29 @@ func pathID(r *http.Request) (uuid.UUID, error) {
 		return uuid.Nil, fmt.Errorf("%w: %w", planning.ErrNotFound, err)
 	}
 	return id, nil
+}
+
+// optionalQuery returns the zero value when the parameter is absent.
+func optionalQuery[T any](
+	r *http.Request,
+	name string,
+	parse func(string) (T, error),
+) (T, error) {
+	if r.URL.Query().Get(name) == "" {
+		var absent T
+		return absent, nil
+	}
+	return parseQuery(r, name, parse)
+}
+
+func parseQuery[T any](
+	r *http.Request,
+	name string,
+	parse func(string) (T, error),
+) (T, error) {
+	value, err := parse(r.URL.Query().Get(name))
+	if err != nil {
+		return value, fmt.Errorf("%w: %s: %w", errInvalidQuery, name, err)
+	}
+	return value, nil
 }

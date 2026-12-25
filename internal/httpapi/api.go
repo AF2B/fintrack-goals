@@ -17,6 +17,7 @@ const (
 	// maxFileBytes limits everything sent in one request with a file.
 	maxFileBytes     = 32 << 20
 	filesPath        = "/goals/file"
+	backupPath       = "/backup"
 	readinessTimeout = 2 * time.Second
 )
 
@@ -35,6 +36,7 @@ type Store interface {
 	GoalStore
 	BudgetStore
 	FileStore
+	BackupStore
 }
 
 // Dependencies holds what the API needs. Every field is required.
@@ -77,6 +79,7 @@ func (a *api) routes() http.Handler {
 	a.goalRoutes(mux)
 	a.budgetRoutes(mux)
 	a.fileRoutes(mux)
+	a.backupRoutes(mux)
 	return mux
 }
 
