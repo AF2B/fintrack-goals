@@ -5,12 +5,16 @@ package planning
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
 
 	"github.com/AF2B/fintrack-domain/money"
 )
+
+// nul is the only character that the database cannot keep in a text.
+const nul = "\x00"
 
 // Errors a caller can compare.
 var (
@@ -52,7 +56,7 @@ func InvalidFields(cause error) []string {
 }
 
 func checkText(field, text string, limit int) error {
-	return check(text != "" && utf8.RuneCountInString(text) <= limit, field)
+	return check(text != "" && !strings.Contains(text, nul) && utf8.RuneCountInString(text) <= limit, field)
 }
 
 func checkAmount(field string, amount money.Cents) error {

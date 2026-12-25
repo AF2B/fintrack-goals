@@ -137,6 +137,17 @@ func TestGoalLifeCycle(t *testing.T) {
 	require.Empty(t, person.goals().Goals)
 }
 
+// The database has no way to keep the NUL character.
+func TestNULCharacterIsAnInvalidValue(t *testing.T) {
+	person := newPerson(t)
+	goal := goalInput(1000, 0, nil)
+	goal["name"] = "a\x00b"
+
+	refused := read[struct{ Fields []string }](t,
+		person.call(http.MethodPost, "/goals", goal, http.StatusUnprocessableEntity))
+	require.Equal(t, []string{"name"}, refused.Fields)
+}
+
 func TestRepeatedContributionCountsOnce(t *testing.T) {
 	person := newPerson(t)
 	person.call(http.MethodPost, "/goals", goalInput(1000, 0, nil), http.StatusCreated)
