@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -15,7 +16,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/AF2B/fintrack-goals/internal/httpapi"
+	"github.com/AF2B/fintrack-goals/internal/ledger"
 	"github.com/AF2B/fintrack-goals/internal/logging"
+	"github.com/AF2B/fintrack-goals/internal/planning"
 )
 
 var errDatabaseDown = errors.New("connection refused by 10.0.0.7")
@@ -123,4 +126,30 @@ func TestRequestIDReplacesAnInvalidOne(t *testing.T) {
 	requestID, err := uuid.Parse(response.Header().Get("X-Request-ID"))
 	require.NoError(t, err)
 	require.Equal(t, uuid.Version(7), requestID.Version())
+}
+
+// slowLedger answers only after the client is gone.
+type slowLedger struct {
+	httpapi.Ledger
+}
+
+func (slowLedger) Categories(ctx context.Context, _ planning.OwnerID) ([]planning.Category, error) {
+	return nil, fmt.Errorf("%w: %w", ledger.ErrUnavailable, ctx.Err())
+}
+
+func TestClientThatLeftIsNotAFailure(t *testing.T) {
+	logs := &bytes.Buffer{}
+	observer := &fakeObserver{}
+	handler := httpapi.New(&httpapi.Dependencies{
+		Logger: logging.New(logs, logrus.ErrorLevel), Observer: observer, Ledger: slowLedger{},
+	})
+	ctx, leave := context.WithCancel(t.Context())
+	leave()
+	request := httptest.NewRequestWithContext(ctx, http.MethodPost, "/goals/file", http.NoBody)
+	request.Header.Set("X-Owner-ID", uuid.NewString())
+
+	handler.ServeHTTP(httptest.NewRecorder(), request)
+
+	require.Equal(t, []observation{{Route: "POST /goals/file", Status: 499}}, observer.observations)
+	require.Empty(t, logs.String())
 }
