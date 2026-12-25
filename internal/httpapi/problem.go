@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -15,6 +16,9 @@ const (
 	contentTypeHeader  = "Content-Type"
 	jsonContentType    = "application/json"
 	problemContentType = "application/problem+json"
+	// statusClientLeft is the one nginx records for the same case. Nobody reads
+	// the answer: it keeps the request out of the failures of the service.
+	statusClientLeft = 499
 )
 
 // problem is an error the client may see. The code is stable: clients compare
@@ -35,6 +39,7 @@ var (
 	invalidRequest    = problem{http.StatusBadRequest, "invalid_request", "The request cannot be read"}
 	invalidValue      = problem{http.StatusUnprocessableEntity, "invalid_value", "Some values are not valid"}
 	tooLarge          = problem{http.StatusRequestEntityTooLarge, "too_large", "The request is too large"}
+	clientLeft        = problem{statusClientLeft, "client_left", "The client did not wait for the answer"}
 )
 
 // problemBody is the RFC 9457 representation of a problem.
@@ -75,6 +80,9 @@ func invalidLines(cause error) []*sheet.LineError {
 // of the service: it goes to the log, never to the client.
 func (a *api) writeError(w http.ResponseWriter, r *http.Request, cause error) {
 	known := classify(cause)
+	if errors.Is(r.Context().Err(), context.Canceled) && errors.Is(cause, context.Canceled) {
+		known = clientLeft
+	}
 	if known.status >= http.StatusInternalServerError {
 		a.logger.WithContext(r.Context()).WithError(cause).Error("request failed")
 	}
