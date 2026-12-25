@@ -12,6 +12,54 @@ make run       # http://127.0.0.1:8082
 
 `make` lists every target; `make ci` is what the pipeline runs.
 
+## Architecture
+
+An arrow means "imports". The rules are in the middle and know nothing about HTTP,
+Excel or the database. The packages of support (`httpserver`, `logging` and
+`telemetry`) are left out.
+
+```mermaid
+flowchart TD
+  cmd["cmd<br/>settings and start"] --> httpapi["httpapi<br/>routes and answers"]
+  cmd --> postgres["postgres<br/>tables and transactions"]
+  cmd --> ledger["ledger<br/>client of fintrack-ledger"]
+  httpapi --> planning["planning<br/>rules of goals and budgets"]
+  httpapi --> sheet["sheet<br/>Excel files"]
+  httpapi --> ledger
+  sheet --> planning
+  postgres --> planning
+  ledger --> planning
+  planning --> domain["fintrack-domain<br/>money and dates"]
+```
+
+How a goal gets its status:
+
+```mermaid
+flowchart TD
+  goal([Goal]) --> full{{"Is the target reached?"}}
+  full -->|yes| completed([Completed])
+  full -->|no| deadline{{"Does it have a deadline?"}}
+  deadline -->|no| progress([In progress])
+  deadline -->|yes| past{{"Is its month over?"}}
+  past -->|yes| overdue([Overdue])
+  past -->|no| pace{{"Does the monthly amount<br/>arrive in time?"}}
+  pace -->|no| risk([At risk])
+  pace -->|yes| near{{"3 months or less left?"}}
+  near -->|yes| attention([Needs attention])
+  near -->|no| progress
+```
+
+A contribution never passes the target, and a repeated one counts once:
+
+```mermaid
+flowchart TD
+  request([Contribution with its own ID]) --> repeated{{"Is the ID already there?"}}
+  repeated -->|yes| nothing([Nothing changes])
+  repeated -->|no| missing{{"Is anything missing?"}}
+  missing -->|no| done(["409 goal_completed"])
+  missing -->|yes| save(["Saves the amount,<br/>or only what is missing"])
+```
+
 ## API
 
 | Path | What it does |
