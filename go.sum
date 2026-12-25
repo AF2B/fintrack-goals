@@ -1,3 +1,5 @@
+github.com/AF2B/fintrack-domain v0.0.0-20261225160407-29d4be585798 h1:bUjgdMl81dLvFZEhR2dVvVP8OQ8TT7X52ndyNuOrXsE=
+github.com/AF2B/fintrack-domain v0.0.0-20261225160407-29d4be585798/go.mod h1:OYx9OsmnEH0FN6oaI80kEA8uIQ+MCZ4pHMDqj195D3E=
 github.com/Azure/go-ansiterm v0.0.0-20250102033503-faa5f7b0171c h1:udKWzYgxTojEKWjV8V+WSxDXJ4NFATAsZjh8iIbsQIg=
 github.com/Azure/go-ansiterm v0.0.0-20250102033503-faa5f7b0171c/go.mod h1:xomTg63KZ2rFqZQzSB4Vz2SUXa1BpHTVz9L5PTmPC4E=
 github.com/Microsoft/go-winio v0.6.2 h1:F2VQgta7ecxGYO8k3ZZz3RS8fVIXVxONVUPlNERoyfY=

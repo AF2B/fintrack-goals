@@ -2,13 +2,16 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/AF2B/fintrack-goals/internal/logging"
+	"github.com/AF2B/fintrack-goals/internal/planning"
 )
 
 const (
 	contentTypeHeader  = "Content-Type"
+	jsonContentType    = "application/json"
 	problemContentType = "application/problem+json"
 )
 
@@ -21,8 +24,14 @@ type problem struct {
 }
 
 var (
-	internalError = problem{http.StatusInternalServerError, "internal_error", "Something went wrong"}
-	unavailable   = problem{http.StatusServiceUnavailable, "unavailable", "The service is not ready"}
+	internalError   = problem{http.StatusInternalServerError, "internal_error", "Something went wrong"}
+	unavailable     = problem{http.StatusServiceUnavailable, "unavailable", "The service is not ready"}
+	unauthenticated = problem{http.StatusUnauthorized, "unauthenticated", "The request has no owner"}
+	notFound        = problem{http.StatusNotFound, "not_found", "The resource does not exist"}
+	goalCompleted   = problem{http.StatusConflict, "goal_completed", "The goal has nothing left to save"}
+	invalidRequest  = problem{http.StatusBadRequest, "invalid_request", "The request cannot be read"}
+	invalidValue    = problem{http.StatusUnprocessableEntity, "invalid_value", "Some values are not valid"}
+	tooLarge        = problem{http.StatusRequestEntityTooLarge, "too_large", "The request is too large"}
 )
 
 // problemBody is the RFC 9457 representation of a problem.
@@ -31,12 +40,43 @@ type problemBody struct {
 	Status    int    `json:"status"`
 	Code      string `json:"code"`
 	RequestID string `json:"request_id"`
+	// Fields names the invalid fields of the input, when there are any.
+	Fields []string `json:"fields,omitempty"`
+}
+
+// writeError answers the error of a handler. What no rule explains is a failure
+// of the service: it goes to the log, never to the client.
+func (a *api) writeError(w http.ResponseWriter, r *http.Request, cause error) {
+	known := classify(cause)
+	if known == internalError {
+		a.logger.WithContext(r.Context()).WithError(cause).Error("request failed")
+	}
+	a.writeProblem(w, r, known, planning.InvalidFields(cause)...)
+}
+
+func classify(cause error) problem {
+	var tooManyBytes *http.MaxBytesError
+	switch {
+	case errors.As(cause, &tooManyBytes):
+		return tooLarge
+	case errors.Is(cause, errInvalidBody):
+		return invalidRequest
+	case errors.Is(cause, planning.ErrNotFound):
+		return notFound
+	case errors.Is(cause, planning.ErrGoalCompleted):
+		return goalCompleted
+	case errors.Is(cause, planning.ErrInvalid):
+		return invalidValue
+	default:
+		return internalError
+	}
 }
 
 func (a *api) writeProblem(
 	w http.ResponseWriter,
 	r *http.Request,
 	cause problem,
+	fields ...string,
 ) {
 	w.Header().Set(contentTypeHeader, problemContentType)
 	a.writeBody(w, r, cause.status, problemBody{
@@ -44,7 +84,18 @@ func (a *api) writeProblem(
 		Status:    cause.status,
 		Code:      cause.code,
 		RequestID: logging.RequestID(r.Context()),
+		Fields:    fields,
 	})
+}
+
+func (a *api) writeJSON(
+	w http.ResponseWriter,
+	r *http.Request,
+	status int,
+	body any,
+) {
+	w.Header().Set(contentTypeHeader, jsonContentType)
+	a.writeBody(w, r, status, body)
 }
 
 func (a *api) writeBody(

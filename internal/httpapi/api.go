@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/sirupsen/logrus"
+
+	"github.com/AF2B/fintrack-domain/calendar"
 )
 
 const (
@@ -25,17 +27,27 @@ type RequestObserver interface {
 	ObserveRequest(route string, status int, duration time.Duration)
 }
 
+// Store keeps everything the API serves.
+type Store interface {
+	GoalStore
+}
+
 // Dependencies holds what the API needs. Every field is required.
 type Dependencies struct {
 	Logger   *logrus.Logger
 	Observer RequestObserver
 	Database Pinger
+	Store    Store
+	// Today returns the current day where the owners live.
+	Today func() calendar.Date
 }
 
 type api struct {
 	logger   *logrus.Logger
 	observer RequestObserver
 	database Pinger
+	store    Store
+	today    func() calendar.Date
 }
 
 // New builds the handler of the public API, middlewares included.
@@ -44,6 +56,8 @@ func New(dependencies Dependencies) http.Handler {
 		logger:   dependencies.Logger,
 		observer: dependencies.Observer,
 		database: dependencies.Database,
+		store:    dependencies.Store,
+		today:    dependencies.Today,
 	}
 	return service.withMiddlewares(service.routes())
 }
@@ -52,6 +66,7 @@ func (a *api) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", a.handleHealth)
 	mux.HandleFunc("GET /readyz", a.handleReadiness)
+	a.goalRoutes(mux)
 	return mux
 }
 

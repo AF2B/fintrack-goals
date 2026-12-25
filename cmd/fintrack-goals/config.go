@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"time"
 
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/viper"
@@ -17,6 +18,7 @@ const (
 	logLevelKey      = "log_level"
 	environmentKey   = "environment"
 	sentryDSNKey     = "sentry_dsn"
+	timeZoneKey      = "time_zone"
 )
 
 const (
@@ -24,6 +26,7 @@ const (
 	defaultAdminAddress  = "127.0.0.1:9092"
 	defaultLogLevel      = "info"
 	defaultEnvironment   = "development"
+	defaultTimeZone      = "America/Sao_Paulo"
 )
 
 // Errors that [readConfig] reports, one per invalid setting.
@@ -31,6 +34,7 @@ var (
 	errInvalidAddress     = errors.New("invalid address")
 	errMissingDatabaseURL = errors.New("DATABASE_URL is not set")
 	errInvalidLogLevel    = errors.New("invalid log level")
+	errInvalidTimeZone    = errors.New("invalid time zone")
 )
 
 // config holds validated settings; build it with [readConfig].
@@ -41,6 +45,7 @@ type config struct {
 	environment   string // where the service runs, such as "production"
 	sentryDSN     string // empty turns the error reporting off
 	logLevel      logrus.Level
+	location      *time.Location // decides which day it is
 }
 
 // readConfig reads and validates every setting. The environment wins over the file.
@@ -56,6 +61,7 @@ func readConfig(path string) (*config, error) {
 	}
 
 	level, levelErr := parseLogLevel(settings.GetString(logLevelKey))
+	location, locationErr := parseTimeZone(settings.GetString(timeZoneKey))
 	loaded := &config{
 		listenAddress: settings.GetString(listenAddressKey),
 		adminAddress:  settings.GetString(adminAddressKey),
@@ -63,10 +69,12 @@ func readConfig(path string) (*config, error) {
 		environment:   settings.GetString(environmentKey),
 		sentryDSN:     settings.GetString(sentryDSNKey),
 		logLevel:      level,
+		location:      location,
 	}
 
 	err = errors.Join(
 		levelErr,
+		locationErr,
 		checkAddress(listenAddressKey, loaded.listenAddress),
 		checkAddress(adminAddressKey, loaded.adminAddress),
 		checkDatabaseURL(loaded.databaseURL),
@@ -83,6 +91,7 @@ func readSettings(path string) (*viper.Viper, error) {
 	settings.SetDefault(adminAddressKey, defaultAdminAddress)
 	settings.SetDefault(logLevelKey, defaultLogLevel)
 	settings.SetDefault(environmentKey, defaultEnvironment)
+	settings.SetDefault(timeZoneKey, defaultTimeZone)
 	settings.AutomaticEnv()
 
 	if path == "" {
@@ -101,6 +110,14 @@ func parseLogLevel(name string) (logrus.Level, error) {
 		return 0, fmt.Errorf("%w: %w", errInvalidLogLevel, err)
 	}
 	return level, nil
+}
+
+func parseTimeZone(name string) (*time.Location, error) {
+	location, err := time.LoadLocation(name)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errInvalidTimeZone, err)
+	}
+	return location, nil
 }
 
 func checkAddress(key, address string) error {

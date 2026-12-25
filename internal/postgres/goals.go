@@ -1,0 +1,222 @@
+package postgres
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/AF2B/fintrack-domain/calendar"
+
+	"github.com/AF2B/fintrack-goals/internal/planning"
+)
+
+const (
+	goalColumns = `id, name, kind, target_cents, saved_cents, monthly_cents, deadline, created_on`
+
+	selectGoals = `
+SELECT ` + goalColumns + `
+FROM goals
+WHERE owner_id = $1
+ORDER BY created_on, id`
+
+	selectGoal = `SELECT ` + goalColumns + ` FROM goals WHERE owner_id = $1 AND id = $2`
+
+	insertGoal = `
+INSERT INTO goals (owner_id, created_on, name, kind, target_cents, saved_cents, monthly_cents, deadline)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id`
+
+	updateGoal = `
+UPDATE goals
+SET name = $3, kind = $4, target_cents = $5, saved_cents = $6, monthly_cents = $7, deadline = $8
+WHERE owner_id = $1 AND id = $2`
+
+	deleteGoal = `DELETE FROM goals WHERE owner_id = $1 AND id = $2 RETURNING id`
+
+	insertContribution = `
+INSERT INTO contributions (owner_id, goal_id, id, amount_cents, made_on)
+VALUES ($1, $2, $3, $4, $5)`
+
+	contributionExists = `
+SELECT EXISTS (SELECT 1 FROM contributions WHERE owner_id = $1 AND goal_id = $2 AND id = $3)`
+
+	saveMore = `UPDATE goals SET saved_cents = saved_cents + $3 WHERE owner_id = $1 AND id = $2`
+)
+
+// Goals returns every goal of the owner, the oldest first.
+func (s *Store) Goals(ctx context.Context, owner planning.OwnerID) ([]planning.Goal, error) {
+	rows, err := s.pool.Query(ctx, selectGoals, uuid.UUID(owner))
+	if err != nil {
+		return nil, fmt.Errorf("query goals: %w", err)
+	}
+	goals, err := pgx.CollectRows(rows, scanGoal)
+	if err != nil {
+		return nil, fmt.Errorf("read goals: %w", err)
+	}
+	return goals, nil
+}
+
+// CreateGoal records a goal, already normalized, that starts today.
+func (s *Store) CreateGoal(
+	ctx context.Context,
+	owner planning.OwnerID,
+	input *planning.GoalInput,
+	today calendar.Date,
+) (planning.Goal, error) {
+	if err := input.CheckPlan(today.Month(), nil); err != nil {
+		return planning.Goal{}, err
+	}
+	created := planning.Goal{GoalInput: *input, CreatedOn: today}
+	err := s.write(ctx, owner, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, insertGoal, goalArguments(input, uuid.UUID(owner), today.Time())...).Scan(&created.ID)
+	})
+	if err != nil {
+		return planning.Goal{}, fmt.Errorf("create goal: %w", err)
+	}
+	return created, nil
+}
+
+// UpdateGoal replaces the content of a goal.
+//
+// Parameters:
+//   - ctx: bounds the write
+//   - owner: person the goal belongs to
+//   - id: goal to change
+//   - input: new content, already normalized
+//   - today: decides whether a new deadline is past
+//
+// The error is [planning.ErrNotFound] when the owner has no such goal, and
+// matches [planning.ErrInvalid] when the new plan is not possible.
+func (s *Store) UpdateGoal(
+	ctx context.Context,
+	owner planning.OwnerID,
+	id uuid.UUID,
+	input *planning.GoalInput,
+	today calendar.Date,
+) error {
+	err := s.changeGoal(ctx, owner, id, func(tx pgx.Tx, previous *planning.Goal) error {
+		if err := input.CheckPlan(today.Month(), &previous.GoalInput); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, updateGoal, goalArguments(input, uuid.UUID(owner), id)...)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("update goal: %w", err)
+	}
+	return nil
+}
+
+// DeleteGoal removes a goal with its contributions.
+func (s *Store) DeleteGoal(
+	ctx context.Context,
+	owner planning.OwnerID,
+	id uuid.UUID,
+) error {
+	err := s.write(ctx, owner, func(tx pgx.Tx) error {
+		return notFound(tx.QueryRow(ctx, deleteGoal, uuid.UUID(owner), id).Scan(&id))
+	})
+	if err != nil {
+		return fmt.Errorf("delete goal: %w", err)
+	}
+	return nil
+}
+
+// Contribute adds to a goal what it still takes of the amount.
+func (s *Store) Contribute(
+	ctx context.Context,
+	owner planning.OwnerID,
+	contribution planning.Contribution,
+) error {
+	err := s.changeGoal(ctx, owner, contribution.GoalID, func(tx pgx.Tx, goal *planning.Goal) error {
+		var repeated bool
+		err := tx.QueryRow(ctx, contributionExists, uuid.UUID(owner), goal.ID, contribution.ID).Scan(&repeated)
+		if err != nil || repeated {
+			return err
+		}
+		accepted, err := goal.Contribute(contribution.Amount)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, insertContribution,
+			uuid.UUID(owner), goal.ID, contribution.ID, int64(accepted), contribution.Date.Time())
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, saveMore, uuid.UUID(owner), goal.ID, int64(accepted))
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("contribute: %w", err)
+	}
+	return nil
+}
+
+// changeGoal reads a goal and changes it in the same transaction.
+func (s *Store) changeGoal(
+	ctx context.Context,
+	owner planning.OwnerID,
+	id uuid.UUID,
+	change func(tx pgx.Tx, goal *planning.Goal) error,
+) error {
+	return s.write(ctx, owner, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, selectGoal, uuid.UUID(owner), id)
+		if err != nil {
+			return err
+		}
+		goal, err := pgx.CollectExactlyOneRow(rows, scanGoal)
+		if err != nil {
+			return notFound(err)
+		}
+		return change(tx, &goal)
+	})
+}
+
+// goalArguments appends the columns of a goal to the keys of a statement.
+func goalArguments(input *planning.GoalInput, keys ...any) []any {
+	return append(keys,
+		input.Name,
+		input.Kind.String(),
+		int64(input.Target),
+		int64(input.Saved),
+		int64(input.Monthly),
+		firstDay(input.Deadline),
+	)
+}
+
+func scanGoal(row pgx.CollectableRow) (planning.Goal, error) {
+	var (
+		stored    planning.Goal
+		kindCode  string
+		deadline  *time.Time
+		createdOn time.Time
+	)
+	err := row.Scan(
+		&stored.ID, &stored.Name, &kindCode, &stored.Target,
+		&stored.Saved, &stored.Monthly, &deadline, &createdOn,
+	)
+	if err != nil {
+		return planning.Goal{}, err
+	}
+	if stored.Kind, err = planning.ParseKind(kindCode); err != nil {
+		return planning.Goal{}, err
+	}
+	if deadline != nil {
+		month := calendar.MonthOf(*deadline)
+		stored.Deadline = &month
+	}
+	stored.CreatedOn = calendar.DateOf(createdOn)
+	return stored, nil
+}
+
+// firstDay is how a month is stored; nil stays nil.
+func firstDay(month *calendar.Month) *time.Time {
+	if month == nil {
+		return nil
+	}
+	first := month.Day(1).Time()
+	return &first
+}
