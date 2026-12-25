@@ -47,7 +47,7 @@ type budgetBody struct {
 func (p person) budget(month string) budgetBody {
 	p.t.Helper()
 	body := read[struct{ Budgets []budgetBody }](p.t, p.call(http.MethodGet, "/budgets/"+month, nil, http.StatusOK))
-	require.Len(p.t, body.Budgets, 8)
+	require.NotEmpty(p.t, body.Budgets)
 	for _, budget := range body.Budgets {
 		if budget.Category.ID == category.Other.String() {
 			return budget

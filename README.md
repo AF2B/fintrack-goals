@@ -24,7 +24,7 @@ flowchart TD
   cmd --> postgres["postgres<br/>tables and transactions"]
   cmd --> ledger["ledger<br/>client of fintrack-ledger"]
   httpapi --> planning["planning<br/>rules of goals and budgets"]
-  httpapi --> sheet["sheet<br/>Excel files"]
+  httpapi --> sheet["sheet<br/>spreadsheets"]
   httpapi --> ledger
   sheet --> planning
   postgres --> planning
@@ -66,8 +66,8 @@ flowchart TD
 |---|---|
 | `/goals` | goals with progress, projection and totals; a `POST` with an `Idempotency-Key` creates once, and a `PUT` with `seen_saved_cents` never undoes a contribution made meanwhile |
 | `/goals/{id}/contributions/{id}` | money put in a goal; the caller chooses the ID, so a repeated request counts once |
-| `/budgets/{month}` | limit and spending of every category |
-| `/goals/file` | goals and budgets as an Excel file |
+| `/budgets/{month}` | limit and spending of every category; one that is only for income appears if it has a limit |
+| `/goals/file` | goals and budgets: `GET` writes an Excel file, and `POST` reads a spreadsheet of any format, with the columns found by their names |
 | `/backup` | everything an owner has; `PUT` replaces it, `?dry_run=true` only checks |
 
 What was spent comes from [`fintrack-ledger`](https://github.com/AF2B/fintrack-ledger),

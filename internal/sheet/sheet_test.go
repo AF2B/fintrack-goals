@@ -38,7 +38,7 @@ func FuzzWrittenFileReadsBack(f *testing.F) {
 
 		var file bytes.Buffer
 		require.NoError(t, sheet.Write(&file, content))
-		read, err := sheet.Read(&file, categories, today(t))
+		read, err := sheet.Read(file.Bytes(), categories, today(t))
 
 		require.NoError(t, err)
 		require.Equal(t, content, read)
@@ -53,7 +53,7 @@ func TestReadAcceptsFilesTypedByHand(t *testing.T) {
 		[]any{},
 	)
 
-	content, err := sheet.Read(file, categories, today(t))
+	content, err := sheet.Read(file.Bytes(), categories, today(t))
 
 	require.NoError(t, err)
 	require.Equal(t, money.Cents(100050), content.Goals[0].Target)
@@ -78,7 +78,7 @@ func TestReadAcceptsTheDatesOfExcel(t *testing.T) {
 		written, err := file.WriteToBuffer()
 		require.NoError(t, err)
 
-		content, err := sheet.Read(written, categories, today(t))
+		content, err := sheet.Read(written.Bytes(), categories, today(t))
 
 		require.NoError(t, err)
 		require.Equal(t, "2027-03", content.Goals[0].Deadline.String())
@@ -92,7 +92,7 @@ func TestReadReportsEveryProblem(t *testing.T) {
 		[]any{"Nome", "Tipo", "Valor Alvo", "Prazo", "Criada em"},
 		[]any{"", "x", "y", "z", "w"},
 	)
-	_, err := sheet.Read(goals, categories, today(t))
+	_, err := sheet.Read(goals.Bytes(), categories, today(t))
 	for _, column := range []string{"Nome", "Tipo", "Valor Alvo", "Prazo", "Criada em"} {
 		require.ErrorContains(t, err, "Metas line 2: "+column)
 	}
@@ -102,7 +102,7 @@ func TestReadReportsEveryProblem(t *testing.T) {
 		[]any{"Categoria", "Mês", "Alocado"},
 		[]any{"moradia", "2026-13", 0},
 	)
-	_, err = sheet.Read(budgets, categories, today(t))
+	_, err = sheet.Read(budgets.Bytes(), categories, today(t))
 	for _, column := range []string{"Categoria", "Mês", "Alocado"} {
 		require.ErrorContains(t, err, "Envelopes line 2: "+column)
 	}
@@ -115,10 +115,30 @@ func TestReadAcceptsTheBudgetOfARemovedCategory(t *testing.T) {
 	var file bytes.Buffer
 	require.NoError(t, sheet.Write(&file, &sheet.Content{Budgets: budgets}))
 
-	read, err := sheet.Read(&file, []planning.Category{{ID: removed, Removed: true}}, today(t))
+	read, err := sheet.Read(file.Bytes(), []planning.Category{{ID: removed, Removed: true}}, today(t))
 
 	require.NoError(t, err)
 	require.Equal(t, budgets, read.Budgets)
+}
+
+// Whoever made the file gives other names to the columns.
+func TestReadFilesOfOthers(t *testing.T) {
+	const goals = "Minhas metas\nObjetivo;Valor;Guardado;Prazo\n" +
+		"Viagem;R$ 5.000,00;1.200,50;dez/2026\n;5.000,00;;\n"
+	content, err := sheet.Read([]byte(goals), categories, today(t))
+	require.NoError(t, err)
+	require.Len(t, content.Goals, 1)
+	require.Equal(t, planning.Purchase, content.Goals[0].Kind)
+	require.Equal(t, money.Cents(500000), content.Goals[0].Target)
+	require.Equal(t, money.Cents(120050), content.Goals[0].Saved)
+	require.Equal(t, "2026-12", content.Goals[0].Deadline.String())
+
+	builtins := []planning.Category{{Info: category.Builtins()[0]}}
+	content, err = sheet.Read([]byte("month,category,limit\n2026-04,MORADIA,1500.00\n"), builtins, today(t))
+	require.NoError(t, err)
+	require.Equal(t, []planning.Budget{{
+		Month: today(t).Month(), Category: builtins[0].ID, Limit: 150000,
+	}}, content.Budgets)
 }
 
 func TestReadRefusesOtherFiles(t *testing.T) {
@@ -129,7 +149,7 @@ func TestReadRefusesOtherFiles(t *testing.T) {
 	}
 	for name, file := range tests {
 		t.Run(name, func(t *testing.T) {
-			_, err := sheet.Read(file, categories, today(t))
+			_, err := sheet.Read(file.Bytes(), categories, today(t))
 			require.ErrorIs(t, err, planning.ErrInvalid)
 		})
 	}
