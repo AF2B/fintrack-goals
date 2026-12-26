@@ -63,3 +63,15 @@ func TestRemovedCategoryIsShownOnlyWithABudget(t *testing.T) {
 	require.ErrorIs(t, planning.CheckCategory(category.Other, categories), planning.ErrInvalid)
 	require.ErrorIs(t, planning.CheckLimit(-1), planning.ErrInvalid)
 }
+
+func TestBudgetTotalsAddUpToAllThatWasSpent(t *testing.T) {
+	food, rent, trips := category.Custom(uuid.New()), category.Custom(uuid.New()), category.Custom(uuid.New())
+	budgets := []planning.Budget{{Category: food, Limit: 10000}, {Category: rent, Limit: 30000}}
+	spending := planning.Spending{food: 12000, trips: 500}
+
+	require.Equal(t, planning.BudgetSummary{
+		Limit: 40000, Spent: 12000, Remaining: 28000, Used: 3000, Unplanned: 500,
+	}, planning.SumBudgets(budgets, spending))
+	require.Equal(t, planning.BudgetSummary{Unplanned: 12500}, planning.SumBudgets(nil, spending))
+	require.Zero(t, planning.SumBudgets(nil, nil))
+}

@@ -61,9 +61,10 @@ func (a *api) handleBudgets(w http.ResponseWriter, r *http.Request, owner planni
 		return err
 	}
 	a.writeJSON(w, r, http.StatusOK, struct {
-		Month   calendar.Month        `json:"month"`
-		Budgets []planning.BudgetView `json:"budgets"`
-	}{month, planning.ViewBudgets(budgets, categories, spending)})
+		Month   calendar.Month         `json:"month"`
+		Budgets []planning.BudgetView  `json:"budgets"`
+		Summary planning.BudgetSummary `json:"summary"`
+	}{month, planning.ViewBudgets(budgets, categories, spending), planning.SumBudgets(budgets, spending)})
 	return nil
 }
 
