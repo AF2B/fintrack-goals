@@ -39,8 +39,31 @@ type Ledger interface {
 
 func (a *api) budgetRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /budgets/{month}", a.owned(a.handleBudgets))
+	mux.HandleFunc("GET /budgets/{month}/usual", a.owned(a.handleUsual))
 	mux.HandleFunc("PUT /budgets/{month}/{category}", a.owned(a.handleSetBudget))
 	mux.HandleFunc("POST /budgets/{month}/copy", a.owned(a.handleCopyBudgets))
+}
+
+// handleUsual tells what the owner spent in a common month before this one, to help
+// to choose a limit.
+func (a *api) handleUsual(w http.ResponseWriter, r *http.Request, owner planning.OwnerID) error {
+	month, err := pathMonth(r)
+	if err != nil {
+		return err
+	}
+	months := make([]planning.Spending, planning.UsualMonths)
+	group, ctx := errgroup.WithContext(r.Context())
+	for index := range months {
+		group.Go(func() (err error) {
+			months[index], err = a.ledger.Spending(ctx, owner, month.AddMonths(-index-1))
+			return err
+		})
+	}
+	if err := group.Wait(); err != nil {
+		return err
+	}
+	a.writeJSON(w, r, http.StatusOK, planning.NewUsual(months))
+	return nil
 }
 
 func (a *api) handleBudgets(w http.ResponseWriter, r *http.Request, owner planning.OwnerID) error {
