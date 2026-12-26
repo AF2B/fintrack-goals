@@ -3,6 +3,15 @@
 The plans of the FinTrack platform: financial goals and monthly budgets by
 category. Go, PostgreSQL and no state in memory.
 
+[![CI](https://github.com/AF2B/fintrack-goals/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/AF2B/fintrack-goals/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/github/v/tag/AF2B/fintrack-goals?label=version)](https://github.com/AF2B/fintrack-goals/tags)
+
+- [Run](#run)
+- [Architecture](#architecture)
+- [API](#api)
+- [Rules](#rules)
+- [Versions](#versions)
+
 ## Run
 
 ```bash
