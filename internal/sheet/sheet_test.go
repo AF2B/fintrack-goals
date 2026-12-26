@@ -121,6 +121,25 @@ func TestReadAcceptsTheBudgetOfARemovedCategory(t *testing.T) {
 	require.Equal(t, budgets, read.Budgets)
 }
 
+func TestReadSkipsTheLineOfTheTotal(t *testing.T) {
+	for _, file := range []string{
+		"Meta;Valor;Prazo\nViagem;5.000,00;dez/2026\nTotal;5.000,00;\n",
+		"Meta;Tipo;Valor\nViagem;Compra;5.000,00\nTOTAL GERAL;;5.000,00\n",
+	} {
+		content, err := sheet.Read([]byte(file), categories, today(t))
+		require.NoError(t, err)
+		require.Len(t, content.Goals, 1)
+	}
+
+	content, err := sheet.Read([]byte("Categoria;Mês;Limite\noutro;2026-04;100,00\nTotal;;100,00\n"), categories, today(t))
+	require.NoError(t, err)
+	require.Len(t, content.Budgets, 1)
+
+	content, err = sheet.Read([]byte("Meta;Tipo;Valor\nTotal;Reserva;5.000,00\n"), categories, today(t))
+	require.NoError(t, err)
+	require.Len(t, content.Goals, 1, "a goal may have that name")
+}
+
 // Whoever made the file gives other names to the columns.
 func TestReadFilesOfOthers(t *testing.T) {
 	const goals = "Minhas metas\nObjetivo;Valor;Guardado;Prazo\n" +

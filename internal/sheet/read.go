@@ -139,6 +139,16 @@ func (l *line) isBlank(columns ...column) bool {
 	return true
 }
 
+// isTotal recognizes the line that sums the others: it has a word for that, and
+// nothing else that a goal or a budget has.
+//
+// Parameters:
+//   - named: column that has the word
+//   - others: columns that a sum leaves blank
+func (l *line) isTotal(named column, others ...column) bool {
+	return totalWords[table.Fold(l.cell(named).Text)] && l.isBlank(others...)
+}
+
 func readGoals(found *layout, today calendar.Date) ([]planning.Goal, error) {
 	amounts := found.sheet.AmountsOf(
 		found.position(targetColumn), found.position(savedColumn), found.position(monthlyColumn))
@@ -152,7 +162,7 @@ func readGoals(found *layout, today calendar.Date) ([]planning.Goal, error) {
 	var problems []error // nil on purpose: almost always empty
 	for index := range found.rows {
 		current := &line{layout: found, row: &found.rows[index]}
-		if current.isBlank(nameColumn, kindColumn) {
+		if current.isBlank(nameColumn, kindColumn) || current.isTotal(nameColumn, kindColumn, deadlineColumn) {
 			continue // nothing, or the sum of the others
 		}
 		goal, err := reader.read(current)
@@ -244,7 +254,7 @@ func readBudgets(found *layout, ids map[string]category.ID) ([]planning.Budget, 
 	var problems []error // nil on purpose: almost always empty
 	for index := range found.rows {
 		current := &line{layout: found, row: &found.rows[index]}
-		if current.isBlank(categoryColumn, monthColumn) {
+		if current.isBlank(categoryColumn, monthColumn) || current.isTotal(categoryColumn, monthColumn) {
 			continue // nothing, or the sum of the others
 		}
 		month, hasMonth := months.ParseMonth(current.cell(monthColumn))

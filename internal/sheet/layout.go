@@ -46,6 +46,9 @@ var kindWords = map[string]planning.Kind{
 	"investimento": planning.Investment, "investimentos": planning.Investment, "aposentadoria": planning.Investment,
 }
 
+// totalWords name the line that sums the others.
+var totalWords = map[string]bool{"total": true, "totais": true, "total geral": true, "soma": true}
+
 // layout tells where a sheet keeps each thing.
 type layout struct {
 	sheet  *table.Sheet
