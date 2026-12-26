@@ -150,3 +150,18 @@ func month(t *testing.T, text string) calendar.Month {
 	require.NoError(t, err)
 	return parsed
 }
+
+func TestACompletedGoalAsksForNoMoreMoney(t *testing.T) {
+	current, err := calendar.ParseMonth("2026-04")
+	require.NoError(t, err)
+	goals := []planning.Goal{
+		{Target: 1000, Saved: 1000, Monthly: 300},
+		{Target: 1000, Saved: 400, Monthly: 50},
+	}
+
+	summary := planning.ViewGoals(goals, current).Summary
+
+	require.EqualValues(t, 50, summary.Monthly)
+	require.EqualValues(t, 600, summary.Remaining)
+	require.Equal(t, 1, summary.Completed)
+}

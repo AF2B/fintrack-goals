@@ -84,14 +84,15 @@ type GoalView struct {
 
 // GoalsSummary totals every goal.
 type GoalsSummary struct {
-	Count     int               `json:"count"`
-	Completed int               `json:"completed"`
-	AtRisk    int               `json:"at_risk"`
-	Target    money.Cents       `json:"target_cents"`
-	Saved     money.Cents       `json:"saved_cents"`
-	Remaining money.Cents       `json:"remaining_cents"`
-	Monthly   money.Cents       `json:"monthly_cents"`
-	Progress  money.BasisPoints `json:"progress_bp"`
+	Count     int         `json:"count"`
+	Completed int         `json:"completed"`
+	AtRisk    int         `json:"at_risk"`
+	Target    money.Cents `json:"target_cents"`
+	Saved     money.Cents `json:"saved_cents"`
+	Remaining money.Cents `json:"remaining_cents"`
+	// Monthly leaves out the completed goals.
+	Monthly  money.Cents       `json:"monthly_cents"`
+	Progress money.BasisPoints `json:"progress_bp"`
 }
 
 // Goals is every goal and their totals.
@@ -250,14 +251,15 @@ func (s *GoalsSummary) add(goal *GoalView) {
 	s.Target += goal.Target
 	s.Saved += goal.Saved
 	s.Remaining += goal.Remaining
-	s.Monthly += goal.Monthly
 	switch goal.Status {
 	case Completed:
 		s.Completed++
+		return // it takes no more money, whatever its monthly amount is
 	case AtRisk, Overdue:
 		s.AtRisk++
 	case NeedsAttention, InProgress:
 	}
+	s.Monthly += goal.Monthly
 }
 
 // divideUp rounds up: rounding down would leave the last cents behind.
