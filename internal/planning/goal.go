@@ -16,6 +16,9 @@ const (
 	warningMonths = 3
 	// maxProjectedMonths is 50 years: beyond it a projection means nothing.
 	maxProjectedMonths = 600
+	// maxUnfinished is 99,9%, the largest share below the whole that the pages, with
+	// one decimal, do not write as 100%.
+	maxUnfinished money.BasisPoints = 9_990
 )
 
 // GoalStatus tells how a goal is going, as the API writes it.
@@ -192,7 +195,7 @@ func ViewGoals(goals []Goal, current calendar.Month) Goals {
 		view.Goals = append(view.Goals, goal)
 		view.Summary.add(&goal)
 	}
-	view.Summary.Progress = money.Share(view.Summary.Saved, view.Summary.Target)
+	view.Summary.Progress = progressOf(view.Summary.Saved, view.Summary.Target)
 	return view
 }
 
@@ -200,7 +203,7 @@ func viewGoal(goal *Goal, current calendar.Month) GoalView {
 	view := GoalView{
 		Goal:      *goal,
 		Remaining: goal.Target - goal.Saved,
-		Progress:  money.Share(goal.Saved, goal.Target),
+		Progress:  progressOf(goal.Saved, goal.Target),
 	}
 	view.RequiredMonthly = view.Remaining
 	if goal.Deadline != nil {
@@ -217,6 +220,16 @@ func viewGoal(goal *Goal, current calendar.Month) GoalView {
 	}
 	view.Status = view.status(projected)
 	return view
+}
+
+// progressOf returns how much of the target is saved. Only what is complete reaches
+// the whole: the rounding of the share must not hide what is missing.
+func progressOf(saved, target money.Cents) money.BasisPoints {
+	progress := money.Share(saved, target)
+	if saved < target {
+		return min(progress, maxUnfinished)
+	}
+	return progress
 }
 
 // projectedMonths is how long the monthly amount takes. It is zero without one.

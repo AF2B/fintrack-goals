@@ -64,6 +64,23 @@ func TestGoalProjection(t *testing.T) {
 	}, view.Summary)
 }
 
+// The pages write one decimal: 99,96% would be read as 100%, with money still missing.
+func TestOnlyACompletedGoalReachesTheWhole(t *testing.T) {
+	progress := func(saved money.Cents) (single, all money.BasisPoints) {
+		input := goal(t, 1_000_000, saved, 0, "")
+		view := planning.ViewGoals([]planning.Goal{{GoalInput: *input}}, month(t, currentMonth))
+		return view.Goals[0].Progress, view.Summary.Progress
+	}
+	for _, test := range []struct {
+		saved money.Cents
+		want  money.BasisPoints
+	}{{1_000_000, 10_000}, {999_960, 9_990}, {999_600, 9_990}, {998_000, 9_980}, {0, 0}} {
+		single, all := progress(test.saved)
+		require.Equal(t, test.want, single, "%d", test.saved)
+		require.Equal(t, test.want, all, "%d", test.saved)
+	}
+}
+
 func TestProjectionBeyondReasonIsAbsent(t *testing.T) {
 	input := goal(t, money.MaxAmount, 0, 1, "2026-07")
 
