@@ -125,3 +125,20 @@ func TestInvalidBudgets(t *testing.T) {
 	person.call(http.MethodGet, "/budgets/x", nil, http.StatusNotFound)
 	person.call(http.MethodGet, "/budgets/"+brokenMonth, nil, http.StatusBadGateway)
 }
+
+func TestUsualSpendingComesFromTheMonthsBefore(t *testing.T) {
+	person := newPerson(t)
+	usual := read[struct {
+		Months     int
+		Categories []struct {
+			Category string
+			Average  int `json:"average_cents"`
+		}
+	}](t, person.call(http.MethodGet, "/budgets/2026-04/usual", nil, http.StatusOK))
+
+	require.Equal(t, 3, usual.Months)
+	require.Len(t, usual.Categories, 1)
+	require.Equal(t, 9000, usual.Categories[0].Average)
+	person.call(http.MethodGet, "/budgets/x/usual", nil, http.StatusNotFound)
+	person.call(http.MethodGet, "/budgets/2027-01/usual", nil, http.StatusBadGateway)
+}
