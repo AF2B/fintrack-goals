@@ -15,7 +15,10 @@ import (
 const (
 	maxBodyBytes = 1 << 20
 	// maxFileBytes limits everything sent in one request with a file.
-	maxFileBytes     = 32 << 20
+	maxFileBytes = 32 << 20
+	// maxBackupBytes is the largest backup that the gateway reads from here: whatever
+	// it exported must come back.
+	maxBackupBytes   = 64 << 20
 	filesPath        = "/goals/file"
 	backupPath       = "/backup"
 	readinessTimeout = 2 * time.Second

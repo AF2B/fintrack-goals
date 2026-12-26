@@ -33,12 +33,16 @@ func (a *api) withMiddlewares(routes http.Handler) http.Handler {
 func limitBody(next http.Handler) http.Handler {
 	common := http.MaxBytesHandler(next, maxBodyBytes)
 	files := http.MaxBytesHandler(next, maxFileBytes)
+	backup := http.MaxBytesHandler(next, maxBackupBytes)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == filesPath || r.URL.Path == backupPath {
+		switch r.URL.Path {
+		case filesPath:
 			files.ServeHTTP(w, r)
-			return
+		case backupPath:
+			backup.ServeHTTP(w, r)
+		default:
+			common.ServeHTTP(w, r)
 		}
-		common.ServeHTTP(w, r)
 	})
 }
 
