@@ -22,6 +22,8 @@ type GoalStore interface {
 	UpdateGoal(ctx context.Context, owner planning.OwnerID, id uuid.UUID, edit *planning.GoalEdit, today calendar.Date) error
 	DeleteGoal(ctx context.Context, owner planning.OwnerID, id uuid.UUID) error
 	Contribute(ctx context.Context, owner planning.OwnerID, contribution planning.Contribution) error
+	Contributions(ctx context.Context, owner planning.OwnerID, goalID uuid.UUID) ([]planning.Contribution, error)
+	DeleteContribution(ctx context.Context, owner planning.OwnerID, goalID, id uuid.UUID) error
 }
 
 // goalChange is a goal with the saved amount that the person was looking at.
@@ -36,7 +38,9 @@ func (a *api) goalRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /goals", a.owned(a.handleCreateGoal))
 	mux.HandleFunc("PUT /goals/{id}", a.owned(a.handleUpdateGoal))
 	mux.HandleFunc("DELETE /goals/{id}", a.owned(a.handleDeleteGoal))
+	mux.HandleFunc("GET /goals/{id}/contributions", a.owned(a.handleContributions))
 	mux.HandleFunc("PUT /goals/{id}/contributions/{contribution}", a.owned(a.handleContribute))
+	mux.HandleFunc("DELETE /goals/{id}/contributions/{contribution}", a.owned(a.handleDeleteContribution))
 }
 
 func (a *api) handleGoals(w http.ResponseWriter, r *http.Request, owner planning.OwnerID) error {
@@ -101,13 +105,9 @@ func (a *api) handleDeleteGoal(w http.ResponseWriter, r *http.Request, owner pla
 // handleContribute takes the ID from the caller: sending it again after a lost
 // answer never counts twice.
 func (a *api) handleContribute(w http.ResponseWriter, r *http.Request, owner planning.OwnerID) error {
-	goalID, err := pathID(r)
+	goalID, id, err := contributionIDs(r)
 	if err != nil {
 		return err
-	}
-	id, err := uuid.Parse(r.PathValue(contributionParameter))
-	if err != nil {
-		return fmt.Errorf("%w: %w", planning.ErrNotFound, err)
 	}
 	input, err := decode[struct {
 		Amount money.Cents `json:"amount_cents"`
@@ -123,6 +123,45 @@ func (a *api) handleContribute(w http.ResponseWriter, r *http.Request, owner pla
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
+}
+
+// handleContributions lists the money put in a goal, the latest first.
+func (a *api) handleContributions(w http.ResponseWriter, r *http.Request, owner planning.OwnerID) error {
+	goalID, err := pathID(r)
+	if err != nil {
+		return err
+	}
+	contributions, err := a.store.Contributions(r.Context(), owner, goalID)
+	if err != nil {
+		return err
+	}
+	a.writeJSON(w, r, http.StatusOK, contributions)
+	return nil
+}
+
+// handleDeleteContribution takes the money of a contribution out of the goal.
+func (a *api) handleDeleteContribution(w http.ResponseWriter, r *http.Request, owner planning.OwnerID) error {
+	goalID, id, err := contributionIDs(r)
+	if err != nil {
+		return err
+	}
+	if err := a.store.DeleteContribution(r.Context(), owner, goalID, id); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func contributionIDs(r *http.Request) (goalID, id uuid.UUID, err error) {
+	goalID, err = pathID(r)
+	if err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	id, err = uuid.Parse(r.PathValue(contributionParameter))
+	if err != nil {
+		return uuid.Nil, uuid.Nil, fmt.Errorf("%w: %w", planning.ErrNotFound, err)
+	}
+	return goalID, id, nil
 }
 
 func readGoal(r *http.Request) (*planning.GoalInput, error) {

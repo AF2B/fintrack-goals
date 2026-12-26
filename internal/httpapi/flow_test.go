@@ -197,6 +197,39 @@ func TestRepeatedRequestCreatesOneGoal(t *testing.T) {
 	require.Len(t, person.goals().Goals, 2)
 }
 
+func TestContributionsAreListedAndTakenBack(t *testing.T) {
+	type contribution struct {
+		ID     string
+		Amount int `json:"amount_cents"`
+		Date   string
+	}
+	person := newPerson(t)
+	person.call(http.MethodPost, "/goals", goalInput(1000, 100, nil), http.StatusCreated)
+	goal := "/goals/" + person.goals().Goals[0].ID
+	path := goal + "/contributions"
+	list := func() []contribution {
+		return read[[]contribution](t, person.call(http.MethodGet, path, nil, http.StatusOK))
+	}
+	require.JSONEq(t, "[]", string(person.call(http.MethodGet, path, nil, http.StatusOK)))
+
+	first, second := uuid.NewString(), uuid.NewString()
+	person.call(http.MethodPut, path+"/"+first, object{"amount_cents": 400}, http.StatusNoContent)
+	person.call(http.MethodPut, path+"/"+second, object{"amount_cents": 9999}, http.StatusNoContent)
+	require.ElementsMatch(t, []contribution{{first, 400, today}, {second, 500, today}}, list(),
+		"only what the goal took counts")
+
+	person.another().call(http.MethodGet, path, nil, http.StatusNotFound)
+	person.another().call(http.MethodDelete, path+"/"+first, nil, http.StatusNotFound)
+	person.call(http.MethodDelete, path+"/"+second, nil, http.StatusNoContent)
+	person.call(http.MethodDelete, path+"/"+second, nil, http.StatusNotFound)
+	require.Equal(t, 500, person.goals().Goals[0].Saved)
+
+	person.call(http.MethodPut, goal, goalInput(1000, 50, nil), http.StatusNoContent)
+	person.call(http.MethodDelete, path+"/"+first, nil, http.StatusNoContent)
+	require.Zero(t, person.goals().Goals[0].Saved, "never below zero")
+	require.Empty(t, list())
+}
+
 func TestRepeatedContributionCountsOnce(t *testing.T) {
 	person := newPerson(t)
 	person.call(http.MethodPost, "/goals", goalInput(1000, 0, nil), http.StatusCreated)

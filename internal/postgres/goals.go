@@ -48,6 +48,22 @@ VALUES ($1, $2, $3, $4, $5)`
 	contributionExists = `
 SELECT EXISTS (SELECT 1 FROM contributions WHERE owner_id = $1 AND goal_id = $2 AND id = $3)`
 
+	goalExists = `SELECT id FROM goals WHERE owner_id = $1 AND id = $2`
+
+	selectGoalContributions = `
+SELECT id, goal_id, amount_cents, made_on
+FROM contributions
+WHERE owner_id = $1 AND goal_id = $2
+ORDER BY made_on DESC, id`
+
+	deleteContribution = `
+DELETE FROM contributions WHERE owner_id = $1 AND goal_id = $2 AND id = $3
+RETURNING amount_cents`
+
+	// takeBack stops at zero: a person may have lowered the saved amount by hand.
+	takeBack = `
+UPDATE goals SET saved_cents = greatest(saved_cents - $3, 0) WHERE owner_id = $1 AND id = $2`
+
 	saveMore = `UPDATE goals SET saved_cents = saved_cents + $3 WHERE owner_id = $1 AND id = $2`
 )
 
@@ -182,6 +198,57 @@ func (s *Store) Contribute(
 	})
 	if err != nil {
 		return fmt.Errorf("contribute: %w", err)
+	}
+	return nil
+}
+
+// Contributions returns the money put in a goal, the latest first. The error is
+// [planning.ErrNotFound] when the owner has no such goal.
+func (s *Store) Contributions(
+	ctx context.Context,
+	owner planning.OwnerID,
+	goalID uuid.UUID,
+) ([]planning.Contribution, error) {
+	if err := s.pool.QueryRow(ctx, goalExists, uuid.UUID(owner), goalID).Scan(&goalID); err != nil {
+		return nil, fmt.Errorf("look for goal: %w", notFound(err))
+	}
+	rows, err := s.pool.Query(ctx, selectGoalContributions, uuid.UUID(owner), goalID)
+	if err != nil {
+		return nil, fmt.Errorf("query contributions: %w", err)
+	}
+	contributions, err := pgx.CollectRows(rows, scanContribution)
+	if err != nil {
+		return nil, fmt.Errorf("read contributions: %w", err)
+	}
+	return contributions, nil
+}
+
+// DeleteContribution removes a contribution, and its money from the goal.
+//
+// Parameters:
+//   - ctx: bounds the write
+//   - owner: person the goal belongs to
+//   - goalID: goal that has the contribution
+//   - id: contribution to remove
+//
+// The error is [planning.ErrNotFound] when the goal has no such contribution.
+func (s *Store) DeleteContribution(
+	ctx context.Context,
+	owner planning.OwnerID,
+	goalID uuid.UUID,
+	id uuid.UUID,
+) error {
+	err := s.changeGoal(ctx, owner, goalID, func(tx pgx.Tx, _ *planning.Goal) error {
+		var amount int64
+		err := tx.QueryRow(ctx, deleteContribution, uuid.UUID(owner), goalID, id).Scan(&amount)
+		if err != nil {
+			return notFound(err)
+		}
+		_, err = tx.Exec(ctx, takeBack, uuid.UUID(owner), goalID, amount)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("delete contribution: %w", err)
 	}
 	return nil
 }
