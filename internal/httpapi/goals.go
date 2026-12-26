@@ -161,6 +161,9 @@ func contributionIDs(r *http.Request) (goalID, id uuid.UUID, err error) {
 	if err != nil {
 		return uuid.Nil, uuid.Nil, fmt.Errorf("%w: %w", planning.ErrNotFound, err)
 	}
+	if id == uuid.Nil { // a backup with it could not be restored
+		return uuid.Nil, uuid.Nil, planning.ErrNotFound
+	}
 	return goalID, id, nil
 }
 

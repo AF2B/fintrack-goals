@@ -15,6 +15,8 @@ func TestBackupBringsEverythingBack(t *testing.T) {
 	person := newPerson(t)
 	person.call(http.MethodPost, "/goals", goalInput(1000, 0, "2026-12"), http.StatusCreated)
 	path := "/goals/" + person.goals().Goals[0].ID + "/contributions/" + uuid.NewString()
+	unnamed := "/goals/" + person.goals().Goals[0].ID + "/contributions/" + uuid.Nil.String()
+	person.call(http.MethodPut, unnamed, object{"amount_cents": 1}, http.StatusNotFound)
 	person.call(http.MethodPut, path, object{"amount_cents": 400}, http.StatusNoContent)
 	person.call(http.MethodPut, "/budgets/2026-04/outro", object{"limit_cents": 5000}, http.StatusNoContent)
 	backup := person.call(http.MethodGet, "/backup", nil, http.StatusOK)
