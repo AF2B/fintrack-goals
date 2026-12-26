@@ -94,6 +94,39 @@ func newBudgetView(info category.Info, limit, spent money.Cents) BudgetView {
 	return view
 }
 
+// BudgetSummary adds up the budgets of a month.
+type BudgetSummary struct {
+	Limit     money.Cents       `json:"limit_cents"`
+	Spent     money.Cents       `json:"spent_cents"`
+	Remaining money.Cents       `json:"remaining_cents"`
+	Used      money.BasisPoints `json:"used_bp"`
+	// Unplanned is what went to categories without a budget: with Spent, it is all
+	// that was spent in the month.
+	Unplanned money.Cents `json:"unplanned_cents"`
+}
+
+// SumBudgets adds up the budgets of a month.
+//
+// Parameters:
+//   - budgets: budgets of the month
+//   - spending: what was spent in the month
+func SumBudgets(budgets []Budget, spending Spending) BudgetSummary {
+	var summary BudgetSummary
+	for _, budget := range budgets {
+		summary.Limit += budget.Limit
+		summary.Spent += spending[budget.Category]
+	}
+	for _, spent := range spending {
+		summary.Unplanned += spent
+	}
+	summary.Unplanned -= summary.Spent
+	summary.Remaining = summary.Limit - summary.Spent
+	if summary.Limit > 0 {
+		summary.Used = money.Share(summary.Spent, summary.Limit)
+	}
+	return summary
+}
+
 // CheckLimit accepts a limit, or zero to remove the budget.
 func CheckLimit(limit money.Cents) error {
 	return check(limit >= 0 && limit <= money.MaxAmount, "limit_cents")
