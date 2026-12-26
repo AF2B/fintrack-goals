@@ -30,7 +30,7 @@ func (fakeLedger) Categories(context.Context, planning.OwnerID) ([]planning.Cate
 }
 
 func (fakeLedger) Spending(_ context.Context, _ planning.OwnerID, month calendar.Month) (planning.Spending, error) {
-	if month.String() == brokenMonth {
+	if month.String() == brokenMonth || month.Year() < calendar.MinYear {
 		return nil, ledger.ErrUnavailable
 	}
 	return planning.Spending{category.Other: 9000}, nil
@@ -139,6 +139,7 @@ func TestUsualSpendingComesFromTheMonthsBefore(t *testing.T) {
 	require.Equal(t, 3, usual.Months)
 	require.Len(t, usual.Categories, 1)
 	require.Equal(t, 9000, usual.Categories[0].Average)
+	person.call(http.MethodGet, "/budgets/1900-01/usual", nil, http.StatusOK)
 	person.call(http.MethodGet, "/budgets/x/usual", nil, http.StatusNotFound)
 	person.call(http.MethodGet, "/budgets/2027-01/usual", nil, http.StatusBadGateway)
 }

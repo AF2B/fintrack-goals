@@ -54,8 +54,12 @@ func (a *api) handleUsual(w http.ResponseWriter, r *http.Request, owner planning
 	months := make([]planning.Spending, planning.UsualMonths)
 	group, ctx := errgroup.WithContext(r.Context())
 	for index := range months {
+		before := month.AddMonths(-index - 1)
+		if before.Year() < calendar.MinYear {
+			break // the ledger has nothing there, and refuses to look
+		}
 		group.Go(func() (err error) {
-			months[index], err = a.ledger.Spending(ctx, owner, month.AddMonths(-index-1))
+			months[index], err = a.ledger.Spending(ctx, owner, before)
 			return err
 		})
 	}
