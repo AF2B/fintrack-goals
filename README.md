@@ -78,6 +78,7 @@ found through `LEDGER_URL`.
 
 - Amounts are cents, and shares are basis points: 5000 is 50%.
 - A goal is late only after the month of its deadline ends.
+- The month of the deadline takes a last payment: a monthly amount that covers what is left is in time.
 - Every request carries `X-Owner-ID`, set by the gateway. **Never expose this
   service**: whoever reaches it can act as any owner.
 - An error follows RFC 9457: `code` is stable, `fields` names what is invalid.
