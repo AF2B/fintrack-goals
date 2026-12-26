@@ -35,6 +35,9 @@ func TestGoalStatus(t *testing.T) {
 		{"without deadline", 0, 100, "", planning.InProgress},
 		{"after the deadline month", 0, 100000, "2026-03", planning.Overdue},
 		{"in the deadline month", 0, 0, "2026-04", planning.NeedsAttention},
+		{"in the deadline month, with enough", 0, 100000, "2026-04", planning.NeedsAttention},
+		{"in the deadline month, one cent short", 0, 99999, "2026-04", planning.AtRisk},
+		{"in the month before, with enough", 0, 100000, "2026-05", planning.NeedsAttention},
 		{"too slow", 0, 1000, "2026-12", planning.AtRisk},
 		{"close and in time", 0, 50000, "2026-06", planning.NeedsAttention},
 		{"far and in time", 0, 50000, "2026-12", planning.InProgress},
@@ -62,6 +65,18 @@ func TestGoalProjection(t *testing.T) {
 	require.Equal(t, planning.GoalsSummary{
 		Count: 1, AtRisk: 1, Target: 100000, Saved: 25000, Remaining: 75000, Monthly: 20000, Progress: 2500,
 	}, view.Summary)
+}
+
+// A goal that still completes in time must not show a projection after its deadline.
+func TestTheDeadlineMonthTakesItsOwnPayment(t *testing.T) {
+	for _, test := range []struct {
+		monthly money.Cents
+		want    string
+	}{{100000, "2026-04"}, {150000, "2026-04"}, {99999, "2026-06"}} {
+		input := goal(t, 100000, 0, test.monthly, currentMonth)
+		view := planning.ViewGoals([]planning.Goal{{GoalInput: *input}}, month(t, currentMonth))
+		require.Equal(t, test.want, view.Goals[0].ProjectedMonth.String(), "%d", test.monthly)
+	}
 }
 
 // The pages write one decimal: 99,96% would be read as 100%, with money still missing.

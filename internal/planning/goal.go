@@ -16,6 +16,8 @@ const (
 	warningMonths = 3
 	// maxProjectedMonths is 50 years: beyond it a projection means nothing.
 	maxProjectedMonths = 600
+	// lastPayment is the one that the month of the deadline still takes.
+	lastPayment int64 = 1
 	// maxUnfinished is 99,9%, the largest share below the whole that the pages, with
 	// one decimal, do not write as 100%.
 	maxUnfinished money.BasisPoints = 9_990
@@ -216,6 +218,9 @@ func viewGoal(goal *Goal, current calendar.Month) GoalView {
 	projected := goal.projectedMonths()
 	if goal.Monthly > 0 && projected <= maxProjectedMonths {
 		month := current.AddMonths(int(projected))
+		if view.isDue() && projected <= lastPayment {
+			month = current // the payment that completes it is the one of this month
+		}
 		view.ProjectedMonth = &month
 	}
 	view.Status = view.status(projected)
@@ -240,8 +245,11 @@ func (g *GoalInput) projectedMonths() int64 {
 	return int64(divideUp(g.Target-g.Saved, int(g.Monthly)))
 }
 
+// isDue tells whether this is the month of the deadline.
+func (v *GoalView) isDue() bool { return v.MonthsLeft != nil && *v.MonthsLeft == 0 }
+
 // status compares months, not days: a goal has until the end of the month of
-// its deadline.
+// its deadline, which takes a last payment.
 func (v *GoalView) status(projected int64) GoalStatus {
 	switch {
 	case v.Remaining == 0:
@@ -250,7 +258,7 @@ func (v *GoalView) status(projected int64) GoalStatus {
 		return InProgress
 	case *v.MonthsLeft < 0:
 		return Overdue
-	case projected > int64(*v.MonthsLeft):
+	case projected > max(int64(*v.MonthsLeft), lastPayment):
 		return AtRisk
 	case *v.MonthsLeft <= warningMonths:
 		return NeedsAttention
