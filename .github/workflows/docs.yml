@@ -1,0 +1,19 @@
+name: Documentation
+
+# The reference of every public name, and the links of the documents.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  docs:
+    uses: AF2B/fintrack/.github/workflows/shared-haskell-docs.yml@main

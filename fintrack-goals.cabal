@@ -1,0 +1,95 @@
+cabal-version:      3.0
+name:               fintrack-goals
+version:            21
+synopsis:           Goals and monthly budgets of FinTrack
+license:            MIT
+license-file:       LICENSE
+build-type:         Simple
+tested-with:        GHC ==9.12.4
+extra-source-files: migrations/*.sql
+
+common shared
+  default-language:   GHC2024
+  default-extensions:
+    DerivingVia
+    DuplicateRecordFields
+    NoFieldSelectors
+    OverloadedRecordDot
+    OverloadedStrings
+    StrictData
+
+  ghc-options:
+    -Wall -Wcompat -Widentities -Wincomplete-record-updates -Wincomplete-uni-patterns
+    -Wmissing-deriving-strategies -Wmissing-export-lists -Wmissing-home-modules
+    -Wpartial-fields -Wredundant-constraints -Wunused-packages
+
+  build-depends:      base ^>=4.21
+
+library
+  import:          shared
+  hs-source-dirs:  src
+  exposed-modules:
+    FinTrack.Goals
+    FinTrack.Goals.Api
+    FinTrack.Goals.Backup
+    FinTrack.Goals.Budget
+    FinTrack.Goals.Goal
+    FinTrack.Goals.Ledger
+    FinTrack.Goals.Refusal
+    FinTrack.Goals.Request
+    FinTrack.Goals.Spreadsheet
+    FinTrack.Goals.Spreadsheet.Columns
+    FinTrack.Goals.Spreadsheet.Reading
+    FinTrack.Goals.Store
+
+  build-depends:
+    , aeson            ^>=2.2
+    , bytestring       ^>=0.12
+    , containers       ^>=0.7
+    , file-embed       ^>=0.0.16
+    , fintrack-domain  ^>=10.0
+    , fintrack-service ^>=10.0
+    , mtl              ^>=2.3
+    , servant          ^>=0.20
+    , servant-server   ^>=0.20
+    , text             ^>=2.1
+    , uuid-types       ^>=1.0
+
+executable fintrack-goals
+  import:          shared
+  hs-source-dirs:  app
+  main-is:         Main.hs
+  other-modules:   Paths_fintrack_goals
+  autogen-modules: Paths_fintrack_goals
+  ghc-options:     -threaded -rtsopts "-with-rtsopts=-N -T"
+  build-depends:
+    , fintrack-goals
+    , fintrack-service
+    , text
+
+test-suite fintrack-goals-test
+  import:         shared
+  type:           exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is:        Main.hs
+  ghc-options:    -threaded -with-rtsopts=-N
+  other-modules:
+    FinTrack.Goals.BudgetTest
+    FinTrack.Goals.GoalTest
+    FinTrack.Goals.ServiceTest
+    FinTrack.Goals.SpreadsheetTest
+
+  build-depends:
+    , aeson                    ^>=2.2
+    , bytestring               ^>=0.12
+    , containers               ^>=0.7
+    , fintrack-domain
+    , fintrack-goals
+    , fintrack-service
+    , fintrack-service:testing
+    , hedgehog                 ^>=1.7
+    , tasty                    ^>=1.5
+    , tasty-hedgehog           ^>=1.4
+    , tasty-hunit              ^>=0.10
+    , text                     ^>=2.1
+    , uuid-types               ^>=1.0

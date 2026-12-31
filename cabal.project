@@ -1,0 +1,13 @@
+packages: .
+
+-- The vocabulary and the ground that every service shares.
+source-repository-package
+  type:     git
+  location: https://github.com/AF2B/fintrack-domain.git
+  tag:      v10
+  subdir:   domain service
+
+-- Freezes the view of Hackage, so that the same versions resolve everywhere.
+index-state: 2026-12-29T00:00:00Z
+
+tests: True

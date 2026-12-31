@@ -1,0 +1,22 @@
+name: Security
+
+# Secrets in the history, and known vulnerabilities in the dependencies.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # A new advisory may appear without any change here.
+    - cron: "0 6 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  security:
+    uses: AF2B/fintrack/.github/workflows/shared-security.yml@main

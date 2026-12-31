@@ -1,0 +1,9 @@
+# The syntax that every module has, so that the parser of hlint knows it.
+- arguments: [-XGHC2024, -XOverloadedRecordDot, -XOverloadedStrings, -XDuplicateRecordFields]
+
+# Functions that stop the program instead of returning a failure.
+- functions:
+    - {name: [head, tail, init, last, "!!", fromJust, read, undefined, toEnum], within: []}
+    - {name: [unsafePerformIO, unsafeCoerce, trace, traceShow], within: []}
+    # A test may stop when its own data is wrong.
+    - {name: error, within: ["**.*Test", "**.Sample"]}
