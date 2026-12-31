@@ -4,7 +4,7 @@ packages: .
 source-repository-package
   type:     git
   location: https://github.com/AF2B/fintrack-domain.git
-  tag:      v10
+  tag:      v12
   subdir:   domain service
 
 -- Freezes the view of Hackage, so that the same versions resolve everywhere.
