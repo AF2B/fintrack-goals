@@ -2,6 +2,12 @@
 
 What each version brought. The newest one comes first.
 
+## v22 (2026-12-31)
+
+- A file above the limit is always answered with its reason: before, the connection could break and the person saw a network error
+- A restart of the database is not noticed by who uses the application: before, the first requests after it failed
+- A program that cannot start tells the reason in one line, such as the setting that is missing
+
 ## v21 (2026-12-31)
 
 - The service is written in Haskell, with the same routes, the same formats of file and the same tables: it opens the database that v20 left
