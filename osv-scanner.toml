@@ -1,0 +1,9 @@
+# Advisories that do not reach this project, each with the reason.
+
+[[IgnoredVulns]]
+id = "HSEC-2023-0007"
+reason = "It is about Numeric.readFloat of base, which no code here calls. There is no fixed version."
+
+[[IgnoredVulns]]
+id = "HSEC-2026-0006"
+reason = "It is about configuring packages with C headers on a build machine. The library comes with the compiler and no service carries it."

@@ -3,58 +3,56 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-APP            := fintrack-goals
-BUILD_DIR      := bin
-FUZZ_TIME      ?= 30s
-GOVULNCHECK    := golang.org/x/vuln/cmd/govulncheck@v1.11.0
+SOURCES      = $(shell git ls-files --cached --others --exclude-standard '*.hs')
+STRICT      := --ghc-options=-Werror
+OSV_SCANNER := ghcr.io/google/osv-scanner:v2.8.1
+GITLEAKS    := ghcr.io/gitleaks/gitleaks:v8.30.1
 
-# Extra targets of a service; a command-line tool has none.
--include service.mk
+# Targets that only this repository needs.
+-include local.mk
 
-.PHONY: help install run build test fuzz bench lint format format-check vuln check ci clean
+.PHONY: help install build test bench lint format format-check docs audit secrets check ci clean
 
 help: ## List the available targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-18s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-install: ## Download the dependencies
-	go mod download
+install: ## Download and build the dependencies
+	cabal update
+	cabal build all --only-dependencies --enable-tests
 
-run: ## Run the application
-	go run ./cmd/$(APP) $(ARGS)
+build: ## Build everything, failing on any warning
+	cabal build all $(STRICT)
 
-build: ## Build the binary into bin/
-	go build -trimpath -o $(BUILD_DIR)/$(APP) ./cmd/$(APP)
-
-test: ## Run the tests with the race detector and coverage
-	go test -race -count=1 -cover ./...
-
-fuzz: ## Fuzz every target for FUZZ_TIME each
-	@set -euo pipefail; \
-	for package in $$(go list ./...); do \
-		for target in $$(go test -list '^Fuzz' "$$package" | grep '^Fuzz' || true); do \
-			go test -run='^$$' -fuzz="^$$target$$" -fuzztime=$(FUZZ_TIME) "$$package"; \
-		done; \
-	done
+test: ## Run the tests; the ones of the database only run with TEST_DATABASE_URL
+	cabal test all $(STRICT) --test-show-details=direct
 
 bench: ## Run the benchmarks
-	go test -run='^$$' -bench=. -benchmem ./...
+	cabal bench all --benchmark-options='+RTS -T'
 
-lint: ## Lint, failing on any warning
-	go vet ./...
-	golangci-lint run ./...
+lint: ## Lint, failing on any suggestion
+	hlint $(SOURCES)
 
 format: ## Format the sources
-	golangci-lint fmt ./...
+	fourmolu --mode inplace $(SOURCES)
 
 format-check: ## Fail when a file is not formatted
-	golangci-lint fmt --diff ./...
+	fourmolu --mode check $(SOURCES)
 
-vuln: ## Look for known vulnerabilities in the code that is reached
-	go run $(GOVULNCHECK) ./...
+docs: ## Build the reference, failing when a public name has no documentation
+	cabal haddock all --haddock-options=--optghc=-Werror 2>&1 | tee /tmp/$(notdir $(CURDIR))-docs.log
+	@! grep --extended-regexp 'Missing documentation|^ +[0-9]{1,2}% .* in ' /tmp/$(notdir $(CURDIR))-docs.log
 
-check: format-check lint test ## What a change must pass before a push
+audit: ## Look for known vulnerabilities in the dependencies
+	cabal freeze
+	docker run --rm --volume "$(CURDIR):/project:ro" $(OSV_SCANNER) \
+		scan source --config /project/osv-scanner.toml --lockfile /project/cabal.project.freeze; result=$$?; rm cabal.project.freeze; exit $$result
 
-ci: check vuln build ## Everything the pipeline enforces
+secrets: ## Look for secrets in the whole history
+	docker run --rm --volume "$(CURDIR):/repository:ro" $(GITLEAKS) git --redact --no-banner /repository
+
+check: format-check lint build test ## What a change must pass before a push
+
+ci: check docs audit secrets ## Everything the pipelines enforce
 
 clean: ## Remove the build output
-	rm -rf $(BUILD_DIR)
+	cabal clean

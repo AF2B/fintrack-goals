@@ -1,44 +1,59 @@
 # fintrack-goals
 
 The plans of the FinTrack platform: financial goals and monthly budgets by
-category. Go, PostgreSQL and no state in memory.
+category. Haskell, PostgreSQL and no state in memory.
 
-[![CI](https://github.com/AF2B/fintrack-goals/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/AF2B/fintrack-goals/actions/workflows/ci.yml)
+[![Quality](https://github.com/AF2B/fintrack-goals/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/AF2B/fintrack-goals/actions/workflows/quality.yml)
+[![Tests](https://github.com/AF2B/fintrack-goals/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/AF2B/fintrack-goals/actions/workflows/test.yml)
+[![Documentation](https://github.com/AF2B/fintrack-goals/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/AF2B/fintrack-goals/actions/workflows/docs.yml)
+[![Security](https://github.com/AF2B/fintrack-goals/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/AF2B/fintrack-goals/actions/workflows/security.yml)
 [![Version](https://img.shields.io/github/v/tag/AF2B/fintrack-goals?label=version)](https://github.com/AF2B/fintrack-goals/tags)
 
 - [Run](#run)
 - [Architecture](#architecture)
 - [API](#api)
 - [Rules](#rules)
+- [Development](#development)
 - [Versions](#versions)
 
 ## Run
 
 ```bash
-make migrate   # starts a local PostgreSQL and applies the migrations
-make run       # http://127.0.0.1:8082
+make run   # starts a local PostgreSQL, creates the tables and answers on http://127.0.0.1:8082
 ```
 
-`make` lists every target; `make ci` is what the pipeline runs.
+`make` lists every target.
+
+| Setting | What it is | Default |
+|---|---|---|
+| `DATABASE_URL` | the PostgreSQL of this service | required |
+| `LEDGER_URL` | where `fintrack-ledger` answers | `http://127.0.0.1:8081` |
+| `LISTEN_ADDRESS` | where it answers | `:8082` |
+| `ADMIN_ADDRESS` | where the metrics are | `127.0.0.1:9092` |
+| `TIME_ZONE` | the zone that says which day is today | `America/Sao_Paulo` |
+| `LOG_LEVEL` | `debug`, `info`, `warning` or `error` | `info` |
 
 ## Architecture
 
-An arrow means "imports". The rules are in the middle and know nothing about HTTP,
-Excel or the database. The packages of support (`httpserver`, `logging` and
-`telemetry`) are left out.
+An arrow means "imports". The rules are in the middle, are pure, and know nothing about
+HTTP, spreadsheets or the database.
 
 ```mermaid
 flowchart TD
-  cmd["cmd<br/>settings and start"] --> httpapi["httpapi<br/>routes and answers"]
-  cmd --> postgres["postgres<br/>tables and transactions"]
-  cmd --> ledger["ledger<br/>client of fintrack-ledger"]
-  httpapi --> planning["planning<br/>rules of goals and budgets"]
-  httpapi --> sheet["sheet<br/>spreadsheets"]
-  httpapi --> ledger
-  sheet --> planning
-  postgres --> planning
-  ledger --> planning
-  planning --> domain["fintrack-domain<br/>money and dates"]
+  main["FinTrack.Goals<br/>settings and start"] --> api["Api<br/>routes and answers"]
+  api --> store["Store<br/>tables and transactions"]
+  api --> spreadsheet["Spreadsheet<br/>files"]
+  api --> ledger["Ledger<br/>client of fintrack-ledger"]
+  api --> rules
+  store --> rules
+  spreadsheet --> rules
+  ledger --> rules
+  subgraph rules [Rules]
+    goal["Goal"]
+    budget["Budget"]
+    backup["Backup"]
+  end
+  rules --> domain["fintrack-domain<br/>money and dates"]
 ```
 
 How a goal gets its status:
@@ -93,7 +108,27 @@ found through `LEDGER_URL`.
   service**: whoever reaches it can act as any owner.
 - An error follows RFC 9457: `code` is stable, `fields` names what is invalid.
 
+## Development
+
+It needs GHC 9.12.4 and cabal 3.16 ([ghcup](https://www.haskell.org/ghcup/)),
+`fourmolu`, `hlint`, Docker and the library of PostgreSQL (`libpq-dev` on Ubuntu,
+`postgresql-libs` on Arch).
+
+Run `make` to list the targets. `make ci` runs what the pipelines run.
+
+| Pipeline | What it does |
+|---|---|
+| [Quality](.github/workflows/quality.yml) | format and lint |
+| [Tests](.github/workflows/test.yml) | build without warnings and every test, with a real PostgreSQL |
+| [Documentation](.github/workflows/docs.yml) | reference of every public name, and links |
+| [Security](.github/workflows/security.yml) | secrets in the history and known vulnerabilities |
+
+They are written once, in [`fintrack`](https://github.com/AF2B/fintrack/tree/main/.github/workflows).
+The same repository builds the image and the final program, which has every service inside.
+
 ## Versions
 
-Tags are `v1`, `v2`, `v3`... The implementation before `v2` was written in OCaml
-and lives on [GitLab](https://gitlab.com/andre.borbaaf2b/fintrack-goals).
+Tags are `v1`, `v2`, `v3`... The [changelog](CHANGELOG.md) says what each one
+brought. The implementation before `v2` was written in OCaml and lives on
+[GitLab](https://gitlab.com/andre.borbaaf2b/fintrack-goals); the one from `v2` to `v20`
+was written in Go.

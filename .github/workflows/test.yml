@@ -1,0 +1,21 @@
+name: Tests
+
+# A build without any warning, and every test.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    uses: AF2B/fintrack/.github/workflows/shared-haskell-test.yml@main
+    with:
+      target: test-integration
