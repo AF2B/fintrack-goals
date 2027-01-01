@@ -41,6 +41,7 @@ tests database = do
       , check "a repeated request creates one goal" repeatedRequest
       , check "contributions are listed and taken back" contributionsLife
       , check "a repeated contribution counts once" repeatedContribution
+      , check "a contribution is taken from what the month asks for" leftThisMonth
       , check "a budget is set, compared and removed" budgetLife
       , check "budgets are copied from the last month that has any" copiedBudgets
       , check "budgets that are not valid" invalidBudgets
@@ -169,6 +170,19 @@ repeatedContribution person = do
   expect 404 (put person (path <> "/contributions/" <> Uuid.toText Uuid.nil) (amount 1))
   stranger <- newPerson person.application
   expect 404 (put stranger first (amount 1))
+
+leftThisMonth :: Person -> Assertion
+leftThisMonth person = do
+  expect 201 (post person "/goals" (goal 10_000 0 Nothing ["monthly_cents" .= (300 :: Int)]))
+  left >>= (@?= Number 300)
+  path <- firstGoal person
+  expect 204 (contribute person path 100)
+  expect 204 (contribute person path 50)
+  left >>= (@?= Number 150)
+  expect 204 (contribute person path 400)
+  left >>= (@?= Number 0)
+ where
+  left = (./ "summary.left_this_month_cents") <$> jsonOf (get person "/goals")
 
 budgetLife :: Person -> Assertion
 budgetLife person = do

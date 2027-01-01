@@ -13,6 +13,7 @@ module FinTrack.Goals.Store
 
     -- * Contributions
   , contributions
+  , receivedIn
   , contribute
   , deleteContribution
 
@@ -119,6 +120,22 @@ contributions database owner identifier = Database.run database $ do
           \WHERE owner_id = $1 AND goal_id = $2 ORDER BY made_on DESC, id"
           (Database.value owner <> Database.value identifier)
           contributionRow
+
+-- | What each goal received in a month. The goals that received nothing are left out.
+receivedIn :: Database -> Owner -> Month -> IO (Map UUID Cents)
+receivedIn database owner month =
+  Map.fromList
+    <$> Database.run
+      database
+      ( Database.rows
+          "SELECT goal_id, sum(amount_cents)::bigint FROM contributions\n\
+          \WHERE owner_id = $1 AND made_on BETWEEN $2 AND $3 GROUP BY goal_id"
+          ( Database.value owner
+              <> Database.value (Calendar.dayIn month 1)
+              <> Database.value (Calendar.dayIn month 31)
+          )
+          ((,) <$> Database.column <*> Database.column)
+      )
 
 -- | Adds to a goal what it still takes of the amount. Repeating it changes nothing.
 contribute :: Database -> Owner -> Contribution -> IO (Either Refusal ())

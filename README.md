@@ -88,7 +88,7 @@ flowchart TD
 
 | Path | What it does |
 |---|---|
-| `/goals` | goals with progress, projection and totals; a `POST` with an `Idempotency-Key` creates once, and a `PUT` with `seen_saved_cents` never undoes a contribution made meanwhile |
+| `/goals` | goals with progress, projection and totals, such as what the monthly amounts still ask for in this month; a `POST` with an `Idempotency-Key` creates once, and a `PUT` with `seen_saved_cents` never undoes a contribution made meanwhile |
 | `/goals/{id}/contributions/{id}` | money put in a goal; the caller chooses the ID, so a repeated request counts once. A `DELETE` takes the money back, never below zero, and `GET /goals/{id}/contributions` lists them, the latest first |
 | `/budgets/{month}` | limit and spending of every category; one that is only for income appears if it has a limit. The `summary` adds up the limits, what went to them and what went to categories without one |
 | `GET /budgets/{month}/usual` | average spending of each category in the 3 months before, without the months that have none |

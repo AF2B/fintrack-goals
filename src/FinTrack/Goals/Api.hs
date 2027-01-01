@@ -111,7 +111,8 @@ goalRoutes dependencies owner =
     { list = do
         current <- currentMonth dependencies
         goals <- map (Goal.progressOf current) <$> liftIO (Store.goals database owner)
-        pure (object ["goals" .= goals, "summary" .= Goal.summarize goals])
+        received <- liftIO (Store.receivedIn database owner current)
+        pure (object ["goals" .= goals, "summary" .= Goal.summarize received goals])
     , create = \request (GoalContent draft) -> do
         plan <- checked draft
         createdOn <- liftIO dependencies.today

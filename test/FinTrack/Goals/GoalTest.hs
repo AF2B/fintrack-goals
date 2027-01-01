@@ -1,6 +1,7 @@
 module FinTrack.Goals.GoalTest (tests) where
 
 import Data.Foldable (for_)
+import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.UUID.Types qualified as Uuid
@@ -47,7 +48,7 @@ tests =
         progress.monthsLeft @?= Just 3
         progress.projectedMonth @?= Just (month "2026-08")
         progress.requiredMonthly @?= Money.cents 25_000
-        summarize [progress]
+        summarize mempty [progress]
           @?= Summary
             { count = 1
             , completed = 0
@@ -56,6 +57,7 @@ tests =
             , saved = Money.cents 25_000
             , remaining = Money.cents 75_000
             , monthly = Money.cents 20_000
+            , leftThisMonth = Money.cents 20_000
             , share = BasisPoints 2_500
             }
     , testCase "the month of the deadline takes its own payment" $
@@ -65,16 +67,30 @@ tests =
         for_ [(1_000_000, 10_000), (999_960, 9_990), (999_600, 9_990), (998_000, 9_980), (0, 0)] $ \(saved, expected) -> do
           let progress = progressIn (plan 1_000_000 saved 0 Nothing)
           progress.share @?= BasisPoints expected
-          (summarize [progress]).share @?= BasisPoints expected
+          (summarize mempty [progress]).share @?= BasisPoints expected
     , testCase "a projection beyond reason is absent" $ do
         let progress = progressIn (plan (Money.toInteger Money.maximumAmount) 0 1 (Just "2026-07"))
         progress.projectedMonth @?= Nothing
         progress.status @?= AtRisk
     , testCase "a completed goal asks for no more money" $ do
-        let summary = summarize (map progressIn [plan 1_000 1_000 300 Nothing, plan 1_000 400 50 Nothing])
+        let summary = summarize mempty (map progressIn [plan 1_000 1_000 300 Nothing, plan 1_000 400 50 Nothing])
         summary.monthly @?= Money.cents 50
         summary.remaining @?= Money.cents 600
         summary.completed @?= 1
+        summary.leftThisMonth @?= Money.cents 50
+    , testCase "a month asks only for what it did not receive"
+        $ for_
+          [ (0, 0, 300, 300)
+          , (200, 200, 300, 100)
+          , (500, 500, 300, 0)
+          , (900, 200, 300, 100)
+          , (950, 100, 300, 50)
+          , (0, 0, 0, 0)
+          ]
+        $ \(saved, received, monthly, expected) -> do
+          let inThisMonth = Map.singleton Uuid.nil (Money.cents received)
+              summary = summarize inThisMonth [progressIn (plan 1_000 saved monthly Nothing)]
+          (saved, summary.leftThisMonth) @?= (saved, Money.cents expected)
     , testCase "every invalid field is told" $
         check
           Draft
