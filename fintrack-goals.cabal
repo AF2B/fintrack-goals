@@ -1,6 +1,6 @@
 cabal-version:      3.0
 name:               fintrack-goals
-version:            22
+version:            23
 synopsis:           Goals and monthly budgets of FinTrack
 license:            MIT
 license-file:       LICENSE

@@ -29,6 +29,8 @@ where
 import Data.Aeson (FromJSON (..), ToJSON (..), object, withText, (.=))
 import Data.Aeson.Types (Pair)
 import Data.List (find)
+import Data.Map.Strict (Map)
+import Data.Map.Strict qualified as Map
 import Data.Maybe (isJust)
 import Data.Text (Text)
 import Data.Text qualified as Text
@@ -310,13 +312,19 @@ data Summary = Summary
   , remaining :: Cents
   , monthly :: Cents
   -- ^ without the completed goals, which take no more money
+  , leftThisMonth :: Cents
+  -- ^ what the monthly amounts still ask for in the current month
   , share :: BasisPoints
   }
   deriving stock (Eq, Show)
 
 -- | Adds up the goals.
-summarize :: [Progress] -> Summary
-summarize goals =
+summarize
+  :: Map UUID Cents
+  -- ^ what each goal already received in the current month
+  -> [Progress]
+  -> Summary
+summarize received goals =
   Summary
     { count = length goals
     , completed = length (filter ((== Completed) . (.status)) goals)
@@ -325,11 +333,23 @@ summarize goals =
     , saved
     , remaining = Money.total (map (.remaining) goals)
     , monthly = Money.total [progress.goal.plan.monthly | progress <- goals, progress.status /= Completed]
+    , leftThisMonth = Money.total (map leftOf goals)
     , share = shareOf saved target
     }
  where
+  leftOf progress = askedNow (Map.findWithDefault Money.zero progress.goal.identifier received) progress
   target = Money.total (map (.goal.plan.target) goals)
   saved = Money.total (map (.goal.plan.saved) goals)
+
+-- | What a goal still asks for in this month: the rest of its monthly amount, and never more
+-- than what is missing. A goal without a monthly amount asks for nothing.
+askedNow
+  :: Cents
+  -- ^ what it already received in this month
+  -> Progress
+  -> Cents
+askedNow received progress =
+  min progress.remaining (max Money.zero (Money.subtract received progress.goal.plan.monthly))
 
 instance FromJSON Kind where
   parseJSON = withText "Kind" $ maybe (fail "unknown kind of goal") pure . parseKind
@@ -391,5 +411,6 @@ instance ToJSON Summary where
       , "saved_cents" .= summary.saved
       , "remaining_cents" .= summary.remaining
       , "monthly_cents" .= summary.monthly
+      , "left_this_month_cents" .= summary.leftThisMonth
       , "progress_bp" .= summary.share
       ]

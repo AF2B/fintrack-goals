@@ -2,6 +2,10 @@
 
 What each version brought. The newest one comes first.
 
+## v23 (2027-01-01)
+
+- `GET /goals` tells in its `summary` what the monthly amounts still ask for in this month
+
 ## v22 (2026-12-31)
 
 - A file above the limit is always answered with its reason: before, the connection could break and the person saw a network error
