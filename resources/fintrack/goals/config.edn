@@ -1,0 +1,51 @@
+;; What the goals have besides what every service has: see
+;; fintrack/service/base.edn in fintrack-domain.
+{:service/namespaces
+ [fintrack.goals.api.backup
+  fintrack.goals.api.budgets
+  fintrack.goals.api.goals]
+
+ ;; The tables. The Makefile of the service and the platform run these steps
+ ;; before the program that needs them answers.
+ :fintrack/migrations
+ {:directory "fintrack/goals/migrations"
+  :steps     ["000001_create_goals"
+              "000002_create_budgets"
+              "000003_add_request_id"]}
+
+ :ig/system
+ {:fintrack/database #setting [:database "DATABASE_URL"]
+
+  :fintrack.goals/ledger
+  {:address #setting [:service "LEDGER_URL" "http://127.0.0.1:8081"]}
+
+  :service/components {:database #ig/ref :fintrack/database
+                       :ledger   #ig/ref :fintrack.goals/ledger}
+
+  [:fintrack/public :server/http]
+  {:host #setting [:host "LISTEN_ADDRESS" ":8082"]
+   :port #setting [:port "LISTEN_ADDRESS" ":8082"]}
+
+  [:fintrack/admin :server/http]
+  {:host #setting [:host "ADMIN_ADDRESS" "127.0.0.1:9092"]
+   :port #setting [:port "ADMIN_ADDRESS" "127.0.0.1:9092"]}
+
+  :http/routes
+  {:routes
+   [["/goals" :get :goals.goal/list]
+    ["/goals" :post :goals.goal/create]
+    ["/goals/file" :get :goals.file/export]
+    ["/goals/file" :post :goals.file/import]
+    ["/goals/:id" :put :goals.goal/update]
+    ["/goals/:id" :delete :goals.goal/delete]
+    ["/goals/:id/contributions" :get :goals.contribution/list]
+    ["/goals/:id/contributions/:contribution" :put :goals.contribution/create]
+    ["/goals/:id/contributions/:contribution"
+     :delete
+     :goals.contribution/delete]
+    ["/budgets/:month" :get :goals.budget/of-month]
+    ["/budgets/:month/usual" :get :goals.budget/usual]
+    ["/budgets/:month/copy" :post :goals.budget/copy]
+    ["/budgets/:month/:category" :put :goals.budget/set]
+    ["/backup" :get :goals.backup/take]
+    ["/backup" :put :goals.backup/restore]]}}}

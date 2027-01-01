@@ -2,6 +2,11 @@
 
 What each version brought. The newest one comes first.
 
+## v24 (2027-01-01)
+
+- The service is written in Clojure, over the Borba framework, with the same routes, the same formats of file and the same tables: it opens the database that v23 left
+- A route, a setting and a step of the tables are data, in one file
+
 ## v23 (2027-01-01)
 
 - `GET /goals` tells in its `summary` what the monthly amounts still ask for in this month
