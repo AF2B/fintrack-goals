@@ -1,6 +1,6 @@
 name: Tests
 
-# A build without any warning, and every test.
+# Every test, with a real PostgreSQL.
 
 on:
   pull_request:
@@ -16,6 +16,6 @@ concurrency:
 
 jobs:
   test:
-    uses: AF2B/fintrack/.github/workflows/shared-haskell-test.yml@main
+    uses: AF2B/fintrack/.github/workflows/shared-clojure-test.yml@main
     with:
       target: test-integration

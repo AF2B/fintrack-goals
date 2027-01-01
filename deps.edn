@@ -1,0 +1,33 @@
+{:paths ["src" "resources"]
+
+ :deps
+ {org.clojure/clojure           {:mvn/version "1.12.6"}
+  io.github.af2b/fintrack-domain
+  {:git/url "https://github.com/AF2B/fintrack-domain"
+   :git/tag "v14"
+   :git/sha "31503cf77f1c054d0569f33a9bea3d17a420b37c"}}
+
+ :aliases
+ {:test
+  {:extra-paths ["test"]
+   :extra-deps  {lambdaisland/kaocha    {:mvn/version "1.91.1392"}
+                 org.clojure/test.check {:mvn/version "1.1.3"}}
+   :main-opts   ["-m" "kaocha.runner"]}
+
+  :lint
+  {:replace-deps {clj-kondo/clj-kondo {:mvn/version "2026.08.04"}}
+   :main-opts    ["-m" "clj-kondo.main" "--lint" "src" "test"
+                  "--fail-level" "warning"]}
+
+  :fmt
+  {:replace-deps {dev.weavejester/cljfmt {:mvn/version "0.16.6"}}
+   :main-opts    ["-m" "cljfmt.main"]}
+
+  ;; What the list of the dependencies is called: see make audit.
+  :build
+  {:exec-args {:lib io.github.af2b/fintrack-goals}}
+
+  :outdated
+  {:replace-deps {com.github.liquidz/antq {:mvn/version "2.11.1276"}}
+   :main-opts    ["-m" "antq.core" "--error-format"
+                  "{{name}} {{version}} -> {{latest-version}}"]}}}

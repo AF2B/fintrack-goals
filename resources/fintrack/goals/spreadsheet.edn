@@ -1,0 +1,42 @@
+;; The names of the columns and of the kinds in the spreadsheets that people
+;; have, without accents and in lower case. :usual is how the files of FinTrack
+;; write a column. When a sheet has two names of a column, the first one here
+;; wins.
+{:columns
+ {:name     {:usual "Nome"
+             :names ["nome" "meta" "objetivo" "name" "goal" "titulo"
+                     "descricao"]}
+  :kind     {:usual "Tipo"
+             :names ["tipo" "type" "tipo da meta"]}
+  :target   {:usual "Valor Alvo"
+             :names ["valor alvo" "alvo" "valor da meta" "valor do objetivo"
+                     "target" "valor total" "valor"]}
+  :saved    {:usual "Saldo Atual"
+             :names ["saldo atual" "guardado" "valor guardado" "valor atual"
+                     "acumulado" "economizado" "saved" "saldo"]}
+  :monthly  {:usual "Aporte Mensal"
+             :names ["aporte mensal" "aporte" "valor mensal" "por mes" "mensal"
+                     "monthly"]}
+  :deadline {:usual "Prazo"
+             :names ["prazo" "data limite" "data alvo" "data final" "ate"
+                     "vencimento" "deadline"]}
+  :created  {:usual "Criada em"
+             :names ["criada em" "criado em" "data de criacao" "inicio"
+                     "created"]}
+  :category {:usual "Categoria"
+             :names ["categoria" "envelope" "category"]}
+  :month    {:usual "Mês"
+             :names ["mes" "competencia" "month" "periodo" "mes ano"]}
+  :limit    {:usual "Alocado"
+             :names ["alocado" "limite" "orcamento" "orcado" "previsto" "limit"
+                     "budget" "valor"]}}
+
+ ;; What people call each kind of goal.
+ :kinds
+ {"reserva"      ["reserva" "reserva de emergencia" "emergencia"]
+  "compra"       ["compra" "viagem" "sonho"]
+  "divida"       ["divida" "dividas" "quitar divida"]
+  "investimento" ["investimento" "investimentos" "aposentadoria"]}
+
+ ;; What names the line that sums the others.
+ :totals ["total" "totais" "total geral" "soma"]}
