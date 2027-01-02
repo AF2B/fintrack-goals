@@ -2,6 +2,10 @@
 
 What each version brought. The newest one comes first.
 
+## v25 (2027-01-02)
+
+- The service starts on its own: in v24, the client of the ledger was missing from the configuration
+
 ## v24 (2027-01-01)
 
 - The service is written in Clojure, over the Borba framework, with the same routes, the same formats of file and the same tables: it opens the database that v23 left
