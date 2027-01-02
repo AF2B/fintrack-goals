@@ -3,7 +3,8 @@
 {:service/namespaces
  [fintrack.goals.api.backup
   fintrack.goals.api.budgets
-  fintrack.goals.api.goals]
+  fintrack.goals.api.goals
+  fintrack.goals.ledger]
 
  ;; The tables. The Makefile of the service and the platform run these steps
  ;; before the program that needs them answers.
